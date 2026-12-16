@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.skydroid.art;
 
+import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
 import java.util.function.Consumer;
@@ -12,10 +15,12 @@ import javax.microedition.khronos.opengles.GL10;
 import static android.opengl.GLES30.*;
 import static dev.skydroid.art.SetupGl.*;
 import static dev.skydroid.art.UnwrapMotion.ease;
+import dev.skydroid.R;
 import dev.skydroid.art.SkyView.Scene;
 
 /** The GL thread owns the meshes and programs. No bitmap reads, buffer uploads or mesh creation during a drag. */
 final class UnwrapRenderer implements GLSurfaceView.Renderer {
+    private final Resources resources;
     private final UnwrapMotion motion;
     private final UnwrapMotion.Frame frame = new UnwrapMotion.Frame();
     private final Consumer<String> failed;
@@ -31,7 +36,8 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
     private float size, age, speed;
     volatile boolean live;
 
-    UnwrapRenderer(UnwrapMotion motion, Scene scene, Consumer<String> failed) {
+    UnwrapRenderer(Resources resources, UnwrapMotion motion, Scene scene, Consumer<String> failed) {
+        this.resources = resources;
         this.scene = scene;
         this.motion = motion;
         this.failed = failed;
@@ -64,6 +70,14 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             if (needsFoil) {
                 bag = new Geometry(UnwrapMesh.pouch(false));
                 ribbon = new Geometry(UnwrapMesh.pouch(true));
+                glUseProgram(model);
+                glUniform3f(glGetUniformLocation(model, "stamp"),
+                    UnwrapMesh.MARK_X, UnwrapMesh.MARK_Y, UnwrapMesh.MARK_SIZE);
+                Bitmap mask = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+                Drawable mark = resources.getDrawable(R.drawable.fun_mark, null);
+                mark.setBounds(0, 0, mask.getWidth(), mask.getHeight());
+                mark.draw(new Canvas(mask));
+                uploadPrint(mask);
             }
             cursor = new Geometry(UnwrapMesh.cursor());
             if (scene == Scene.SIGN_IN) knot = new Geometry(UnwrapMesh.knot());
@@ -80,12 +94,13 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
         }
     }
 
-    private void uploadPrint(Bitmap atlas) {
+    // Only one print per scene, either the satin mask or the atlas of app icons.
+    private void uploadPrint(Bitmap print) {
         int[] name = new int[1];
         glGenTextures(1, name, 0);
         glBindTexture(GL_TEXTURE_2D, name[0]);
-        GLUtils.texImage2D(GL_TEXTURE_2D, 0, atlas, 0);
-        atlas.recycle();
+        GLUtils.texImage2D(GL_TEXTURE_2D, 0, print, 0);
+        print.recycle();
         glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     }

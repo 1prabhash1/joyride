@@ -34,7 +34,8 @@ public class ArtworkTest {
         try {
             assertTrue(eglMakeCurrent(display, surface, surface, context));
             UnwrapMotion motion = new UnwrapMotion(size / 300f, true);
-            UnwrapRenderer renderer = new UnwrapRenderer(motion, SkyView.Scene.WELCOME, org.junit.Assert::fail);
+            var app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            UnwrapRenderer renderer = new UnwrapRenderer(app.getResources(), motion, SkyView.Scene.WELCOME, org.junit.Assert::fail);
             renderer.onSurfaceCreated(null, null);
             renderer.onSurfaceChanged(null, size, size);
             motion.layout(size*.5f, size*.93f);
@@ -50,7 +51,7 @@ public class ArtworkTest {
             Matrix transform = new Matrix();
             transform.setScale(.25f, -.25f);
             Bitmap icon = Bitmap.createBitmap(image, 0, 0, size, size, transform, true);
-            File cache = InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir();
+            File cache = app.getCacheDir();
             try (FileOutputStream out = new FileOutputStream(new File(cache, "cursor.png"))) {
                 assertTrue(icon.compress(Bitmap.CompressFormat.PNG, 100, out));
             }

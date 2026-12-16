@@ -136,7 +136,9 @@ final class UnwrapShaders {
         in vec2 uv;
         uniform highp int part;
         uniform float illumination;
-        uniform sampler2D icons;
+        uniform sampler2D printMap;
+        uniform mat3 rotation;
+        uniform vec3 stamp;
         uniform vec2 cell;
         uniform vec4 tear;
         out vec4 color;
@@ -157,6 +159,16 @@ final class UnwrapShaders {
             wall += .29*band(r.y - .16*r.x + .84, .007,.06);
             wall += .30*band(r.y + .48*r.x - .22, .023,.13)*smoothstep(.15,.85,r.z);
             return max(.105, wall);
+        }
+
+        // A satin patch on the front film softens the reflections under the circled F.
+        vec3 satinMark(vec3 metal, vec3 n, float grain) {
+            vec2 st = (uv - stamp.xy) * vec2(1.,-1.) / stamp.z + .5;
+            if (dot(n,rotation[2]) <= 0. || any(greaterThan(abs(st-.5),vec2(.5)))) return metal;
+            float mark = texture(printMap,st).a;
+            float diffuse = dot(n,normalize(vec3(-.55,.8,.55)));
+            vec3 satin = vec3(.88,.89,.93) + .12*diffuse + .15*grain;
+            return mix(metal, satin, .57*mark);
         }
 
         vec3 foil(vec3 n, vec3 v) {
@@ -190,13 +202,15 @@ final class UnwrapShaders {
             // Fine surface tooth below the specular coating.
             vec3 grain = fract(uv.xyx * vec3(147.26,228.62,314.17));
             grain += dot(grain,grain.yzx + 33.33);
-            metal += .026*(fract((grain.x+grain.y)*grain.z)-.5);
+            float tooth = fract((grain.x+grain.y)*grain.z)-.5;
+            metal += .026*tooth;
 
             // Perforations line up with the real split and stop where the film has separated.
             float score = band(uv.y - .79, .0025,.002);
             float dash = band(fract(uv.x * 13.) - .5,.22,.045);
             float intact = step(tear.x, uv.x*tear.y);
             metal *= 1. - .66*score*dash*intact;
+            if (part == 0) metal = satinMark(metal,n,tooth);
             return clamp(metal, .035, 1.);
         }
 
@@ -229,8 +243,8 @@ final class UnwrapShaders {
             vec2 coord=vec2(local.x*sign(local.z),-local.y)*.5+.5;
             vec2 size=vec2(.25,.5);
             vec2 st=(cell+clamp(coord,vec2(.025),vec2(.975)))*size;
-            vec4 ink=texture(icons,st);
-            float shade=texture(icons,st-vec2(0,.009)).a;
+            vec4 ink=texture(printMap,st);
+            float shade=texture(printMap,st-vec2(0,.009)).a;
             pearl *= 1.-.13*shade;
             return pearl*(1.-ink.a)+ink.rgb*(.935+.085*n.y-.036*n.x)+.025*ink.a;
         }

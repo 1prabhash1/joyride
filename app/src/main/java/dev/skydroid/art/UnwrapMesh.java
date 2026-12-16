@@ -8,6 +8,8 @@ import static java.lang.Math.*;
  *  coordinates. The pattern stays registered to the film as it bends, including at the tear. */
 final class UnwrapMesh {
     static final int STRIDE = 8;
+    // Location of the satin mark on the unrolled front sheet.
+    static final float MARK_X = .674f, MARK_Y = -.637f, MARK_SIZE = .304f;
     final float[] vertices;
     final short[] indices;
     private final int cols, rows;
@@ -101,7 +103,7 @@ final class UnwrapMesh {
     static float filmZ(float x, float y, float side) {
         float edge = min(1 - abs(x), 1 - abs(y));
         float warp = .047f * x*y + .022f * wave(6*x + 3*y) + .013f * wave(12*y - 7*x);
-        return warp + side * (loft(x * side, y) + min(.004f, edge * .4f));
+        return warp + side * (loft(x * side, y, side > 0) + min(.004f, edge * .4f));
     }
 
     /** A tapered crease running inward from a weld, with a smaller counter-fold along one side. */
@@ -110,7 +112,7 @@ final class UnwrapMesh {
         return max(0, 1 - u) * (1 / (1 + v*v) - .55f / (1 + (v - 1.8f)*(v - 1.8f)));
     }
 
-    private static float loft(float x, float y) {
+    private static float loft(float x, float y, boolean front) {
         float l = .926f + x, r = .926f - x, b = .91f + y, t = .752f - y;
         float d = min(min(l, r), min(b, t));
         if (d <= 0) return 0;
@@ -131,6 +133,11 @@ final class UnwrapMesh {
         // Short tension wrinkles run across the seals and die out toward the centre.
         float fine = wave(37*x + 19*y + 3*wave(8*y - x*4)) + wave(44*y - 17*x + 2*wave(11*x + y));
         folds += (.0054f * fine + .0028f * wave(81*y + 23*x + wave(17*x))) / (1 + 74*d*d);
+        // Soften the corner crease across the whole patch to keep glare off the lettering.
+        if (front) {
+            float distance = (float) hypot(x - MARK_X, y - MARK_Y) / MARK_SIZE;
+            folds *= .08f + .92f * UnwrapMotion.ease(.44f, .94f, distance);
+        }
         return max(.004f, puff + folds * min(1, 12*d));
     }
 
