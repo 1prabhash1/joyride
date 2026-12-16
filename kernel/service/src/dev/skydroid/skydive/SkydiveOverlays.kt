@@ -33,12 +33,12 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
             .apply { setMargins(dp(16), topInset + dp(8), dp(16), dp(48)) })
     }
     init {
-        pointer.connecting(6_000)
+        pointer.connecting()
         wm.addView(layer, layout(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
     }
 
     fun connected(voice: Boolean) {
-        if (voice) pointer.greet(6_000) else pointer.finishConnecting()
+        if (voice) pointer.greet() else pointer.finishConnecting()
     }
 
     fun dismissGreeting() = pointer.dismissGreeting()

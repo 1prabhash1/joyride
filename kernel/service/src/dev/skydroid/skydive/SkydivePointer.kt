@@ -61,28 +61,28 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         targetChanged(false)
     }
 
-    private fun prepareBubble(durationMs: Long) {
+    private fun prepareBubble() {
         if (greeting != null) return
-        greeting = SkydiveAnnouncement(context, durationMs, besideCursor = true).apply {
+        greeting = SkydiveAnnouncement(context, GREETING_MS, besideCursor = true).apply {
             // Keep the moving tip in front. A separate alpha layer would clip the soft shadow.
             translationZ = -1f
             forceHasOverlappingRendering(false)
         }
-        addView(greeting, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-            leftMargin = (12*d).roundToInt()
+        addView(greeting, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            rightMargin = (12*d).roundToInt()
         })
     }
 
-    fun connecting(durationMs: Long) {
-        prepareBubble(durationMs)
+    fun connecting() {
+        prepareBubble()
         connecting = true
         greetingPending = true
         showIfReady()
     }
 
-    fun greet(durationMs: Long) {
+    fun greet() {
         if (greeting != null && !connecting) return
-        prepareBubble(durationMs)
+        prepareBubble()
         connecting = false
         greetingPending = true
         if (!available) targetChanged(false) else showIfReady()
@@ -144,7 +144,10 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         // Show connection status before Home is ready without enabling input.
         if (cursor.alpha == 0f) {
             val last = destination
-            move(last?.x ?: width * .78f, last?.y ?: height * .20f, false, 0)
+            // Park Joy just left of center, with the eyes one-third down the screen.
+            val startX = width * .38f - cursor.measuredWidth / 2f + cursor.pivotX
+            val startY = height / 3f - 17*d + cursor.pivotY
+            move(last?.x ?: startX, last?.y ?: startY, false, 0)
         }
         val bubble = greeting ?: return
         if (!isAttachedToWindow) return
@@ -156,7 +159,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
             return
         }
         val params = bubble.layoutParams as LayoutParams
-        params.rightMargin = (width - cursor.x + 8*d).roundToInt()
+        params.leftMargin = (cursor.x + cursor.width + 8*d).roundToInt()
         val text = if (connecting) R.string.connecting else R.string.voice_greeting
         greetingPending = !bubble.show(context.getString(text), persistent = connecting)
     }
@@ -208,6 +211,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     }
 
     private companion object {
+        const val GREETING_MS = 3_000L
         const val PRESS_MS = 190L
     }
 }

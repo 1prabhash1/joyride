@@ -28,7 +28,7 @@ class OverlayTest {
             lateinit var bubble: SkydiveAnnouncement
             scenario.onActivity { activity ->
                 pointer = SkydivePointer(activity)
-                pointer.connecting(6500)
+                pointer.connecting()
                 bubble = pointer.getChildAt(2) as SkydiveAnnouncement
                 bubble.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                     if (bubble.isShown && bubble.width > bubble.paddingLeft + bubble.paddingRight)
@@ -43,6 +43,8 @@ class OverlayTest {
                 scenario.onActivity {
                     val words = bubble.getChildAt(0) as TextView
                     val joy = pointer.getChildAt(1)
+                    assertTrue(bubble.left > joy.x + joy.width && bubble.right <= pointer.width)
+                    assertEquals(pointer.height / 3f, bubble.y + bubble.height / 2f, 1f)
                     positions.add(listOf(bubble.x, bubble.y, words.x, words.y, joy.x, joy.y,
                         bubble.width.toFloat(), bubble.height.toFloat(), words.baseline.toFloat()))
                     val frame = Bitmap.createBitmap(words.width, words.height, Bitmap.Config.ARGB_8888)
@@ -62,10 +64,15 @@ class OverlayTest {
                 pointer.targetChanged(false)
                 assertTrue(bubble.isShown)
                 pointer.targetChanged(true)
-                pointer.greet(6500)
+                pointer.greet()
                 assertTrue(bubble.isShown)
                 assertEquals("Let's ride!", words.text.toString())
             }
+            // The reading interval starts after the persistent connection message.
+            Thread.sleep(2700)
+            scenario.onActivity { assertTrue(bubble.isShown) }
+            Thread.sleep(1000)
+            scenario.onActivity { assertFalse(bubble.isShown) }
         }
     }
 
@@ -115,7 +122,7 @@ class OverlayTest {
             scenario.onActivity { activity ->
                 pointer = SkydivePointer(activity)
                 activity.addContentView(pointer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                pointer.greet(6_000)
+                pointer.greet()
                 greeting = pointer.getChildAt(2) as SkydiveAnnouncement
                 assertFalse(greeting.isShown)
                 greeting.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -132,7 +139,9 @@ class OverlayTest {
                 assertEquals("Let's ride!", text.text.toString())
                 assertEquals(Color.WHITE, text.currentTextColor)
                 assertFalse(greeting.isClickable)
-                assertTrue(greeting.left > 0 && greeting.right < cursor.x)
+                assertEquals(pointer.width * .38f, cursor.x + cursor.width / 2f, 1f)
+                assertEquals(pointer.height / 3f, greeting.y + greeting.height / 2f, 1f)
+                assertTrue(greeting.left > cursor.x + cursor.width && greeting.right <= pointer.width)
                 assertTrue(greeting.top < cursor.y + cursor.height / 2 && greeting.bottom > cursor.y)
                 val radius = (greeting.background as SkydiveBubble).cornerRadius
                 if (text.lineCount == 1) assertEquals(greeting.height / 2f, radius, .01f)
@@ -153,7 +162,7 @@ class OverlayTest {
                 pointer.targetChanged(false)
                 assertEquals(0f, pointer.getChildAt(1).rotation, 0f)
                 pointer.targetChanged(true)
-                pointer.greet(6_000)
+                pointer.greet()
                 assertFalse(greeting.isShown)
                 assertEquals(3, pointer.childCount)
                 pointer.targetChanged(false)
