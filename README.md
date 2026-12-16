@@ -4,7 +4,7 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
-https://github.com/user-attachments/assets/5cfa2a53-8792-4b42-8321-37c2d2621e1c
+https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 
 [Install the latest APK](https://github.com/fundotinc/joyride/releases/latest) on an ARM64 phone running Android 14 or later.
 
