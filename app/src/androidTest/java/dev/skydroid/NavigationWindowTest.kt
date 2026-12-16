@@ -11,7 +11,7 @@ import org.junit.Test
 
 /** Run on an unlocked test device using stock Android System UI. */
 class NavigationWindowTest {
-    @Test fun settingsAndNotificationShadeAreTargets() {
+    @Test fun settingsShadeAndQuickSettingsAreTargets() {
         val driver = InstrumentationRegistry.getInstrumentation()
         assumeFalse(driver.targetContext.getSystemService(KeyguardManager::class.java)!!.isKeyguardLocked)
         val ui = driver.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
@@ -41,6 +41,10 @@ class NavigationWindowTest {
             expect("com.android.systemui")
             command("cmd statusbar collapse")
             expect("com.android.settings")
+            // Focus returns to Settings before the collapse animation finishes.
+            ui.waitForIdle(600, 3000)
+            command("cmd statusbar expand-settings")
+            expect("com.android.systemui")
         } finally {
             command("cmd statusbar collapse")
             command("input keyevent HOME")

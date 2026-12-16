@@ -110,12 +110,36 @@ class SkydiveWindows : AccessibilityService() {
     }
 }
 
-// System UI also owns confirmation dialogs. Only accept the shade on an unlocked device.
+// Match specific panel contents because System UI also owns confirmation dialogs.
+private val systemPanelIds = listOf(
+    "notification_stack_scroller", "qs_panel", "quick_settings_panel",
+    "volume_panel_expand_view_contents"
+)
+
+private fun AccessibilityNodeInfo.isNavigationPanel(): Boolean {
+    if (systemPanelIds.any { findAccessibilityNodeInfosByViewId("com.android.systemui:id/$it").isNotEmpty() })
+        return true
+
+    // Compose exposes VolumePanel on a virtual node that Android's ID search can miss.
+    // Look only near the root so unrelated dialogs never require a full tree walk.
+    val pending = ArrayDeque<AccessibilityNodeInfo>()
+    pending.add(this)
+    var remaining = 24
+    while (pending.isNotEmpty()) {
+        val node = pending.removeFirst()
+        if (node.viewIdResourceName == "com.android.systemui:id/VolumePanel") return true
+        for (i in 0 until minOf(node.childCount, remaining)) {
+            remaining--
+            node.getChild(i)?.let(pending::addLast)
+        }
+    }
+    return false
+}
+
 internal fun navigationAllowed(type: Int, pkg: String, root: AccessibilityNodeInfo?): Boolean {
     if (type != AccessibilityWindowInfo.TYPE_APPLICATION && type != AccessibilityWindowInfo.TYPE_SYSTEM) return false
     return when (pkg) {
-        "com.android.systemui" -> root != null && root.findAccessibilityNodeInfosByViewId(
-            "com.android.systemui:id/notification_stack_scroller").isNotEmpty()
+        "com.android.systemui" -> root?.isNavigationPanel() == true
         "com.android.permissioncontroller", "com.google.android.permissioncontroller",
         "com.android.packageinstaller", "com.google.android.packageinstaller" -> false
         else -> type == AccessibilityWindowInfo.TYPE_APPLICATION
