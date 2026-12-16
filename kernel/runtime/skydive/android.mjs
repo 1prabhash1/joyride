@@ -2,7 +2,7 @@
 // request one frame while executing a command. Never replay an input.
 import {InvalidCommand, commandEvents, desktopCommand, desktopInk, editorKey} from './commands.mjs';
 import timers from 'node:timers/promises';
-import timing from '../cua/cua-timing.json' with {type:'json'};
+import timing from './timing.json' with {type:'json'};
 
 function point(x, y, frame) {
   if (![x,y].every(Number.isFinite) || x < 0 || y < 0 || x >= frame.width || y >= frame.height)
@@ -108,7 +108,7 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
     showCursor = state.cursor === true;
     foreground = state.foreground === true;
     liveVoice = foreground && state.live_voice === true;
-    ink = liveVoice && state.ink === true;
+    ink = foreground && state.ink === true;
     wheel = !foreground && state.wheel === true;
     signal?.throwIfAborted();
   } catch (error) { await stop(); throw error; }
@@ -403,6 +403,13 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
     if (forgetPictures) pictures.clear();
     events.interrupt();
   }
+  // Service status is display-only. Use the last eligible picture unless
+  // the update names one, and let Android recheck the focused window.
+  async function announce(text, stamp = lastStamp) {
+    if (!foreground || stopped || !pictures.has(stamp) || events.paused) return;
+    const picture = pictures.get(stamp);
+    await rpc('skydive_label', {stream_id, input_window:picture.input_window, text});
+  }
   function audio() { active(); return rpc('skydive_audio', {stream_id}); }
-  return {next, audio, requestKeyFrame, execute:input => execute(input), receive, redirect, stop};
+  return {next, audio, announce, requestKeyFrame, execute:input => execute(input), receive, redirect, stop};
 }

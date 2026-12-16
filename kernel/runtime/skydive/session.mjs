@@ -2,7 +2,7 @@
 // history, microphone or device access here. A session ID binds two replies
 // from the same peer. It does not authenticate the signaling service.
 import {randomUUID} from 'node:crypto';
-import timing from '../cua/cua-timing.json' with {type:'json'};
+import timing from './timing.json' with {type:'json'};
 
 export const channelOptions = Object.freeze({negotiated:true, id:0});
 
@@ -45,7 +45,7 @@ function serviceError(event, beforeCreation) {
   return error;
 }
 
-export function typedSession({instruction, voice = false, send, ready, close, commands, redirect, linkChanged, onStage}) {
+export function typedSession({instruction, voice = false, send, ready, close, commands, redirect, linkChanged, onStage, onLabel}) {
   if (!voice) validate(instruction);
   else if (instruction !== undefined) throw Error('Voice requires an empty initial instruction');
   let id, receipt, active = false, ended = false, disconnected = false;
@@ -59,13 +59,11 @@ export function typedSession({instruction, voice = false, send, ready, close, co
     if (results.size > 65536) throw Error('Command session limit reached');
     send({...body, event_id});
   }
-  // Some evaluation images predate the transport group.
-  const transportTiming = timing.transport ?? {};
   function deadline(reason = 'Skydive input handshake timed out') {
     const timer = setTimeout(() => {
       stop();
       close(Error(reason));
-    }, transportTiming.skydiveHandshakeMs ?? timing.capture.waitMs);
+    }, timing.transport.skydiveHandshakeMs);
     timer.unref();
     return timer;
   }
@@ -193,7 +191,13 @@ export function typedSession({instruction, voice = false, send, ready, close, co
       }
       if (!active)
         throw Error('Skydive instruction not accepted');
-      if (event?.type === 'computer.label.updated' || event?.type === 'telemetry.frame') return;
+      if (event?.type === 'telemetry.frame') return;
+      if (event?.type === 'computer.label.updated') {
+        const label = event.label?.text ?? event.label ?? event.text;
+        if (!receipt && !disconnected && typeof label === 'string' && label.trim() && label.length <= 8192)
+          await onLabel?.(label, event.input_video_capture_ntp_ms);
+        return;
+      }
       if (event?.type === 'tool.call') {
         // Like the Mac client, declare no local tools. Only the parent Codex turn owns MCP.
         sendResult({type:'tool.result.submit', call_id:identifier(event.call_id, 'call'),

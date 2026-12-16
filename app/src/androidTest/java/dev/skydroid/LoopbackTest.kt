@@ -38,7 +38,10 @@ class LoopbackTest {
         val sent = Channel<String>(8)
         val calls = SkydiveCalls(context, { sent.trySend(it) }, { ready.complete(Unit) },
             { ready.completeExceptionally(IllegalStateException("Protocol closed")) }) { method, p, ack ->
-            if (method == "type_text") received.trySend(p.getString("text"))
+            when (method) {
+                "type_text", "skydive_label" -> received.trySend(p.getString("text"))
+                "skydive_ink" -> received.trySend(p.getJSONArray("xy").toString())
+            }
             ack(true)
         }
         val encoder = SkydiveVideo(egl.eglBaseContext, { 7L }, { epoch, time, w, h ->
@@ -84,7 +87,7 @@ class LoopbackTest {
                 val answer = Description().also { b.createAnswer(it, MediaConstraints()) }.await()!!
                 Description().also { b.setLocalDescription(it, answer) }.await()
                 receiver.gathered.await()
-                calls.post("start", JSONObject().put("id","demo").put("task","type"))
+                calls.post("start", JSONObject().put("id","demo").put("task","type").put("ink",true))
                 Description().also { a.setRemoteDescription(it, b.localDescription) }.await()
                 opened.await()
                 Log.i("Skydroid", "Test channel open")
@@ -110,6 +113,12 @@ class LoopbackTest {
                 decoded.await()
                 frames.cancelAndJoin()
                 val first = SystemClock.elapsedRealtime()
+                server.text("""{"type":"computer.label.updated","label":"Hello","input_video_capture_ntp_ms":$time}""")
+                assertEquals("Hello", received.receive())
+                server.text("""{"type":"computer.commands","batch_seq":0,"updates":[{"op":"ready","command_id":"stroke","input_video_capture_ntp_ms":$time,"command":{"type":"computer.ink","tool":"pen","points":["12,123","18,200"],"size":4,"color":"blue"}}]}""")
+                assertEquals("[12,123,18,200]", received.receive())
+                client.text(sent.receive())
+                assertEquals("succeeded", JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0).getString("status"))
                 val command = """{"type":"computer.commands","batch_seq":1,"updates":[{"op":"ready","command_id":"1","input_video_capture_ntp_ms":$time,"command":{"type":"computer.text","text":"Café 🚀\nhello"}}]}"""
                 server.text(command)
                 assertEquals("Café 🚀\nhello", received.receive())

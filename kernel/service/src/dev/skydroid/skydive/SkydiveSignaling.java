@@ -81,7 +81,7 @@ final class SkydiveSignaling implements AutoCloseable {
     }
 
     static JSONObject offer(String sdp, Platform platform, boolean ink) throws Exception {
-        // Only the foreground voice surface renders annotations.
+        // The foreground overlay renders annotations in both input modes.
         var drawing = new JSONArray();
         if (ink) drawing.put("ink");
         JSONObject computer = new JSONObject().put("platform", platform.wire)

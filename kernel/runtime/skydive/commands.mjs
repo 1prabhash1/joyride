@@ -244,7 +244,7 @@ export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding)
     // that contain no gesture (Back, text, etc.). Dispatch still checks
     // the revision and observation after the wait.
     if (tail?.kind === 'sleep' || (!tail && !holding() && types.includes('computer.sleep'))) return 'sleep';
-    if (endVoiceTurn && (!tail || tail.kind === 'ink') &&
+    if ((!tail || tail.kind === 'ink') &&
         types.every(type => type === 'computer.ink' || type === 'computer.annotations.clear')) return 'ink';
     let kind = tail?.kind ?? holding() ?? 'start';
     for (const {command} of ready) {
@@ -376,5 +376,5 @@ export function commandEvents(execute, stop, resetCursor, endVoiceTurn, holding)
       }
     }
   }
-  return {receive, interrupt, get revision() { return revision; }};
+  return {receive, interrupt, get paused() { return Boolean(check); }, get revision() { return revision; }};
 }

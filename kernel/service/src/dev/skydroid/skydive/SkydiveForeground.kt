@@ -19,9 +19,10 @@ class SkydiveForeground : android.app.Service() {
             private set
     }
     private val main = Handler(Looper.getMainLooper())
-    private val timing by lazy { JSONObject(assets.open("cua/cua-timing.json").bufferedReader()
-        .use { it.readText() }).getJSONObject("transport") }
-    val handshake get() = timing.getInt("skydiveHandshakeMs")
+    private val timing by lazy { JSONObject(assets.open("skydive/timing.json").bufferedReader()
+        .use { it.readText() }) }
+    private val transport get() = timing.getJSONObject("transport")
+    val handshake get() = transport.getInt("skydiveHandshakeMs")
     private val deadline = Runnable { end("Connection timed out") }
     private val start = SystemClock.elapsedRealtime()
     private lateinit var ax: SkydiveWindows
@@ -65,14 +66,14 @@ class SkydiveForeground : android.app.Service() {
         try {
             screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
             require(screen.width() < screen.height())
-            controls = SkydiveOverlays(ax) { end() }
+            controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs")) { end() }
             gesture = SkydiveGesture(ax, screen, controls!!)
             MainActivity.update("Connecting…")
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
             val height = (540.0 * screen.height() / screen.width() / 2).toInt() * 2
             peer = SkydivePeer(this, task, projection, 540, height).also { it.start() }
             main.postDelayed(deadline, handshake.toLong())
-            main.postDelayed({ end("Session time limit reached") }, timing.getLong("skydiveCallMs"))
+            main.postDelayed({ end("Session time limit reached") }, transport.getLong("skydiveCallMs"))
         } catch (_: Exception) { end("Start in portrait with app control enabled") }
         return START_NOT_STICKY
     }
@@ -80,7 +81,7 @@ class SkydiveForeground : android.app.Service() {
     fun connected(voice: Boolean) {
         if (active !== this) return
         main.removeCallbacks(deadline)
-        controls?.label(if (voice) "Listening" else "Working")
+        controls?.connected(voice)
         observe()
         Log.i("Skydroid", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
@@ -91,6 +92,7 @@ class SkydiveForeground : android.app.Service() {
             return end("Screen geometry changed")
         val next = runCatching { ax.target() }.getOrNull()
         if (target == next) return
+        controls?.reset()
         target = next
         interruptInput()
     }
@@ -129,7 +131,8 @@ class SkydiveForeground : android.app.Service() {
         if (p.optLong("input_window", -1) != generation || count == 0) return done(false)
         try {
             when (method) {
-                "skydive_label" -> { controls?.label(p.getString("text")); done(true) }
+                "skydive_label" -> done(controls?.announce(p.getString("text")) == true)
+                "skydive_ink" -> done(controls?.draw(p, w, h) == true)
                 "type_text" -> done(SkydiveEditor.apply(ax, window.id, p, p.getString("text")))
                 "press_key" -> done(when (p.getString("key").lowercase()) {
                     "back","esc","escape","browser_back","browserback","alt+left" ->

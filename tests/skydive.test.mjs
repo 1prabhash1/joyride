@@ -1,6 +1,6 @@
 import {typedSession} from '../kernel/runtime/skydive/session.mjs';
 import {test} from 'node:test';
-import timing from '../kernel/runtime/cua/cua-timing.json' with {type:'json'};
+import timing from '../kernel/runtime/skydive/timing.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {openSkydive} from '../kernel/runtime/skydive/android.mjs';
 
@@ -185,6 +185,49 @@ test('stopping during a gesture suppresses the rest of its batch without replay'
 const inkText = {type:'computer.ink',tool:'text1',points:['150,240'],color:'blue',size:28,text:'391'};
 const stroke = {type:'computer.ink',tool:'pen',points:['105,90','100,95','105,100'],color:'blue',size:4};
 const clearInk = {type:'computer.annotations.clear'};
+
+test('typed foreground drawing requires an offer and keeps marks and clear in order', async () => {
+  for (const ink of [true,false]) {
+    const {stream,calls} = await live({
+      skydive_open:() => ({app:'org.example',stream_id:'typed',foreground:true,ink}),
+    });
+    await stream.next({video:true});
+    const results = await Promise.all([stroke,inkText,clearInk].map((command,i) =>
+      stream.receive(commands(i+1,ready(String(i),command)))));
+    if (ink) {
+      assert.deepEqual(results.map(reply => reply.results[0].status),Array(3).fill('succeeded'));
+      assert.deepEqual(calls.slice(2).map(c => c.params.text ?? c.params.clear ?? 'stroke'),['stroke','391',true]);
+    } else assert.equal(calls.length,2);
+    await stream.stop();
+  }
+});
+
+test('status updates only display on an eligible live picture', async () => {
+  const {stream,calls} = await live();
+  const client = typedSession({voice:true,ready(){},close(){},send(){},commands:stream.receive,onLabel:stream.announce});
+  const session = {id:'voice'};
+  client.answer({session,transport:{type:'webrtc',sdp:'test'}});
+  const receive = event => client.receive(JSON.stringify(event));
+  const update = (label,stamp) => receive({type:'computer.label.updated',label,input_video_capture_ntp_ms:stamp});
+  await receive({type:'session.created',session});
+  await update('early');
+  await stream.next({video:true});
+  await update({text:'Hello'});
+  await update(' ');
+  await update('x'.repeat(8193));
+  await update('stale',video(2).input_video_capture_ntp_ms);
+  await stream.receive({type:'computer.safety.started',check_id:'hold'});
+  await update('paused');
+  await stream.receive({type:'computer.safety.finished',check_id:'hold',outcome:'allowed'});
+  stream.redirect({forgetPictures:true});
+  await update('gone');
+  await stream.next({video:true});
+  await update('Here',video(2).input_video_capture_ntp_ms);
+  assert.deepEqual(calls.filter(c => c.op === 'skydive_label').map(c => [c.params.text,c.params.input_window]),
+    [['Hello',7],['Here',7]]);
+  await stream.stop();
+});
+
 test('only ready ink draws, clearing it leaves the app untouched and the next voice turn live', async () => {
   const {stream,calls} = await live();
   await stream.next({video:true});

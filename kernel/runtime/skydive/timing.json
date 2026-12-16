@@ -1,0 +1,5 @@
+{
+  "input": { "skydiveHoldMs": 10000 },
+  "transport": { "skydiveHandshakeMs": 15000, "skydiveCallMs": 120000 },
+  "overlay": { "announcementMs": 6500 }
+}

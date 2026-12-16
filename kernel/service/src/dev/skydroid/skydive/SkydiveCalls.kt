@@ -60,7 +60,7 @@ internal class SkydiveCalls(
                     asset("skydive/$name.mjs").lineSequence().filterNot { it.startsWith("import ") }
                         .joinToString("\n") { it.removePrefix("export ") }
                 }
-                engine.evaluate<Unit>("const timing = " + asset("cua/cua-timing.json") + ";\n" + code + "\nvoid 0;")
+                engine.evaluate<Unit>("const timing = " + asset("skydive/timing.json") + ";\n" + code + "\nvoid 0;")
                 pump = engine.compile("pump()", "message.js")
             } catch (e: Exception) {
                 android.util.Log.e("Skydroid", "Protocol initialization failed " + e.javaClass.simpleName)

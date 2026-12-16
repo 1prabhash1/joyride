@@ -115,7 +115,7 @@ class MainActivity : Activity() {
                 else share()
             }
         }
-        label("Starts on Home. Your entire screen and, in voice mode, microphone go to ChatGPT. Avoid sensitive apps. Tap the red Stop control at any time.", 14, 14)
+        label("Starts on Home. Your entire screen and, in voice mode, microphone go to ChatGPT. Avoid sensitive apps. Speak when the bars light up. Tap Stop to end.", 14, 14)
         status = label("", 15, 16, blue)
         setContentView(ScrollView(this).apply { addView(page) })
     }

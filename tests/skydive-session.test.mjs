@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import timing from '../kernel/runtime/cua/cua-timing.json' with {type:'json'};
+import timing from '../kernel/runtime/skydive/timing.json' with {type:'json'};
 import {channelOptions, offerBody, typedSession} from '../kernel/runtime/skydive/session.mjs';
 
 const session = {id:'one'};

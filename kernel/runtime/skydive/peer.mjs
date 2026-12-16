@@ -31,7 +31,7 @@ function call(_, {method, params}) {
   if (method === 'skydive_frame') return Promise.resolve(picture);
   if (method === 'skydive_key_frame' || method === 'skydive_stop') return Promise.resolve(true);
   if (method === 'skydive_open') return Promise.resolve({
-    app:'phone', stream_id:randomUUID(), cursor:true, foreground:true, live_voice:voice,
+    app:'phone', stream_id:randomUUID(), cursor:true, foreground:true, live_voice:voice, ink,
   });
   const id = ++serial;
   return new Promise(resolve => {
@@ -39,15 +39,16 @@ function call(_, {method, params}) {
     dispatch(id, method, JSON.stringify(params));
   });
 }
-let voice;
+let voice, ink;
 async function start(config) {
+  ink = config.ink === true;
   voice = config.task === '';
   stream = await openSkydive('phone', call, undefined, {sessionId:randomUUID()}, finish);
   session = typedSession({
     voice, instruction:voice ? undefined : config.task,
     send:event => sendMessage(JSON.stringify(event)), ready:activate, close:finish,
     redirect:stream.redirect, linkChanged:() => stream.redirect({forgetPictures:true}),
-    commands:stream.receive,
+    commands:stream.receive, onLabel:stream.announce,
   });
   session.answer({session:{id:config.id},transport:{type:'webrtc',sdp:'native'}});
 }

@@ -45,6 +45,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     private val scope = CoroutineScope(worker + SupervisorJob())
     private val login = ChatLogin(owner)
     private val voice = task.isEmpty()
+    private val ink = true
     private var egl: EglBase? = null
     private var factory: PeerConnectionFactory? = null
     private var pc: PeerConnection? = null
@@ -142,16 +143,16 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                     val signal = SkydiveSignaling({ login.access(refresh) }, SystemClock::elapsedRealtime,
                         owner.handshake, Dispatchers.IO.asExecutor()).also { exchange = it }
                     if (closed) error("Stopped")
-                    try { signal.answer(sdp, false) }
+                    try { signal.answer(sdp, ink) }
                     catch (e: SkydiveSignaling.Status) {
                         if (e.code != 401 || closed) throw e
                         refresh = true
-                        signal.answer(sdp, false)
+                        signal.answer(sdp, ink)
                     }
                 }
                 if (closed) return@launch
                 stage = "Answer"
-                calls.post("start", JSONObject().put("id", answer.id()).put("task", task))
+                calls.post("start", JSONObject().put("id", answer.id()).put("task", task).put("ink", ink))
                 Description().also { peer.setRemoteDescription(it,
                     SessionDescription(SessionDescription.Type.ANSWER, answer.sdp())) }.await()
             } catch (e: SkydiveSignaling.Status) {

@@ -19,12 +19,13 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
         val x = p.optInt("x", p.optInt("from_x", -1)) * sx
         val y = p.optInt("y", p.optInt("from_y", -1)) * sy
         if (!screen.contains(x.toInt(), y.toInt())) return done(false)
-        overlay.point(x, y)
+        val phase = p.optString("phase")
+        overlay.point(x, y, method == "click" || phase == "down" || (method == "drag" && phase.isEmpty()))
         val path = Path().apply { moveTo(x, y) }
         when (method) {
             "skydive_cursor" -> done(true)
             "click" -> run(path, if (p.optString("mouse_button") == "right") 600 else 45, done)
-            "drag" -> when (p.optString("phase")) {
+            "drag" -> when (phase) {
                 "down" -> { drag = path; down = SystemClock.uptimeMillis(); done(true) }
                 "move" -> { drag?.lineTo(x, y); done(drag != null) }
                 "up" -> {
@@ -33,7 +34,10 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
                     run(held, (SystemClock.uptimeMillis() - down).coerceIn(80, 800), done)
                 }
                 "" -> {
-                    path.lineTo(p.getInt("to_x") * sx, p.getInt("to_y") * sy)
+                    val endX = p.getInt("to_x") * sx
+                    val endY = p.getInt("to_y") * sy
+                    path.lineTo(endX, endY)
+                    overlay.point(endX, endY, false, 200)
                     run(path, 200, done)
                 }
                 else -> done(false)
