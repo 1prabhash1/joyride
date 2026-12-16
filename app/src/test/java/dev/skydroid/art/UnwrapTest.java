@@ -42,7 +42,7 @@ public class UnwrapTest {
     @Test public void introTapsAdvanceTheGreetingAndStillWaitForNext() {
         motion.open();
         motion.advance(350 + UnwrapMotion.INTRO, true);
-        for (float cue : new float[]{UnwrapMotion.HI, UnwrapMotion.HEART, UnwrapMotion.PROMPT, UnwrapMotion.BUTTON}) {
+        for (float cue : new float[]{UnwrapMotion.HI, UnwrapMotion.DESCRIPTION, UnwrapMotion.BUTTON}) {
             motion.advanceIntro();
             assertEquals(cue, motion.introTime(), .001f);
         }
@@ -105,8 +105,7 @@ public class UnwrapTest {
 
     @Test public void everyMeshHasFiniteNormalsAndValidTriangles() {
         for (UnwrapMesh m : new UnwrapMesh[]{UnwrapMesh.pouch(false), UnwrapMesh.pouch(true),
-                UnwrapMesh.cursor(), UnwrapMesh.knot(), UnwrapMesh.capsule(.47f,.49f,.14f),
-                UnwrapMesh.capsule(0,.411f,.125f)}) {
+                UnwrapMesh.cursor(), UnwrapMesh.knot(), UnwrapMesh.tile()}) {
             for (short i : m.indices) assertTrue(Short.toUnsignedInt(i)*UnwrapMesh.STRIDE < m.vertices.length);
             for (float v : m.vertices) assertTrue(Float.isFinite(v));
         }

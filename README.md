@@ -4,13 +4,13 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
-![The foil pouch, Skydroid’s greeting, ChatGPT sign-in, app access and Start button](docs/setup.jpg)
+![The foil pouch, Skye’s greeting, ChatGPT sign-in, app access and Start button](docs/setup.jpg)
 
 [Install the latest APK](https://github.com/turtlesoupy/skydroid/releases/latest) on an ARM64 phone running Android 14 or later. To try changes before release, build this branch with `./gradlew assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Drag the blue dot across the top of the pouch or tap the package. Tap through the greeting or let it play.
 2. Sign in with ChatGPT in your browser, then return to Skydroid.
-3. Turn on **Skydroid controls** in Android’s Accessibility settings or choose **Skip for now**. If you skip, Skydroid asks again when you start a session.
+3. Turn on **SkyDroid Controls** in Android’s Accessibility settings or choose **Skip for now**. If you skip, Skydroid asks again when you start a session.
 
 Tap **Start** for voice. Hold it to type a task, manage app access, replay setup, or sign out. To start from the home screen, open your launcher’s widget picker and add **Skydroid → Start Skydroid** (1×1). Both entry points use Android’s microphone and screen-sharing prompts.
 

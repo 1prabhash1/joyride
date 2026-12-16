@@ -19,8 +19,8 @@ final class UnwrapShaders {
         uniform vec4 tear;        // tip along the seam (-1 to 1), facing side, detached strip, opening
         uniform vec3 body;        // vertical stretch, taper, lean
         uniform vec4 face;        // left and right lid opening, gaze
-        uniform highp int part;   // foil, ribbon, cursor, ChatGPT knot, track, thumb
-        uniform vec4 scene;    // lamp exposure, twist, switch position, press
+        uniform highp int part;   // foil, ribbon, cursor, ChatGPT knot, app tile
+        uniform vec2 scene;    // lamp exposure, twist
         out vec3 N, V, local, core;
         out vec2 uv;
 
@@ -82,7 +82,6 @@ final class UnwrapShaders {
                 p.xy = spin*p.xy*.635 + vec2(-.135,.014);
                 n.xy = spin*n.xy;
             }
-            if (part == 5) p += vec3(mix(-.47,.47,scene.z),0.,.205 - .065*scene.w);
             if (part < 2 && tear.x > -1.) {
                 // Transport the two surface tangents through the same deformation as the vertex.
                 float s = sign(n.z);
@@ -133,10 +132,12 @@ final class UnwrapShaders {
         #version 300 es
         precision highp float;
         in vec3 N, V, local, core;
-        uniform vec4 scene;
+        uniform vec2 scene;
         in vec2 uv;
         uniform highp int part;
         uniform float illumination;
+        uniform sampler2D icons;
+        uniform vec2 cell;
         uniform vec4 tear;
         out vec4 color;
 
@@ -223,16 +224,15 @@ final class UnwrapShaders {
             return c;
         }
 
-        vec3 enamel(vec3 n, vec3 v, float facing, float shine) {
-            float x = mix(-.47, .47, scene.z);
-            float dist = length(local.xy - vec2(x,0.));
-            vec3 base = mix(vec3(.19,.21,.30),vec3(.02,.35,1.),scene.z);
-            vec3 track = base * (.68 + .28*n.y + .44*facing);
-            vec3 r = reflect(-v,n);
-            track += vec3(.26,.39,.54)*pow(1.-facing,1.6) + .34*pow(shine,19.);
-            track += vec3(.21,.23,.28)*band(r.y + .21*r.x - .84,.03,.14);
-            track *= 1. - .54 * (1.-smoothstep(.36,.52,dist))*max(0.,n.z);
-            return track;
+        vec3 tile(vec3 pearl, vec3 n) {
+            // Reverse the print on the back in object space so it reads normally from behind.
+            vec2 coord=vec2(local.x*sign(local.z),-local.y)*.5+.5;
+            vec2 size=vec2(.25,.5);
+            vec2 st=(cell+clamp(coord,vec2(.025),vec2(.975)))*size;
+            vec4 ink=texture(icons,st);
+            float shade=texture(icons,st-vec2(0,.009)).a;
+            pearl *= 1.-.13*shade;
+            return pearl*(1.-ink.a)+ink.rgb*(.935+.085*n.y-.036*n.x)+.025*ink.a;
         }
 
         void main() {
@@ -247,12 +247,7 @@ final class UnwrapShaders {
             if (part == 3) {
                 pearl = vec3(.09,.358,.682) + vec3(1.35,1.,.74)*pow(1.-facing,.93)
                     + vec3(.24,.34,.37)*max(0.,n.y) + .39*pow(shine,12.);
-            } else if (part == 4) pearl = enamel(n,v,facing,shine);
-            // Soft contact shadow from the tip on the moving switch.
-            if (part == 5) {
-                vec2 tip = local.xy - vec2(-.24+.56*scene.z-.20*scene.w,-.29+.12*scene.z);
-                pearl *= 1. - (.34+.20*scene.w)*exp(-10.*dot(tip,tip));
-            }
+            } else if (part == 4) pearl = tile(pearl,n);
             color = part == 2 && scene.x > 0. ? xray(pearl, facing, n) : vec4(pearl*illumination, 1.);
         }
         """;

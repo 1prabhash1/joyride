@@ -15,8 +15,7 @@ final class SetupTokens {
     static final float REVEAL_MS = 420f;
     static final float INTRO_PAUSE_MS = 360f;
     static final float GREETING_HOLD_MS = 3000f;
-    static final float HEART_HOLD_MS = 3500f;
-    static final float PROMPT_HOLD_MS = 1600f;
+    static final float DESCRIPTION_HOLD_MS = 3500f;
     static final float EXIT_MS = 1080f;
     private SetupTokens() { }
 }

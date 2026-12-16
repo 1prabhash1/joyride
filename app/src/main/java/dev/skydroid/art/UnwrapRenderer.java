@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.skydroid.art;
 
+import android.graphics.Bitmap;
 import android.opengl.GLSurfaceView;
+import android.opengl.GLUtils;
 import java.util.function.Consumer;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -20,10 +22,12 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
     private int model, screen, object, rotation, part, tear, body, face, illumination;
     private int quad, viewport, rect, pulse, floorLight, dotColor;
     private int width, height;
-    private Geometry bag, ribbon, cursor, knot, track, thumb;
+    private Geometry bag, ribbon, cursor, knot, tile;
     private final Scene scene;
-    private final UnwrapMotion.ObjectPose toggle = new UnwrapMotion.ObjectPose();
-    private int effects;
+    // The UI advances the orbit under the same lock as the character. GL draws a snapshot.
+    final AppOrbit orbit;
+    private final UnwrapMotion.ObjectPose[] tiles;
+    private int effects, cell;
     private float size, age, speed;
     volatile boolean live;
 
@@ -31,6 +35,9 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
         this.scene = scene;
         this.motion = motion;
         this.failed = failed;
+        orbit = scene == Scene.ACCESS ? new AppOrbit() : null;
+        tiles = new UnwrapMotion.ObjectPose[orbit == null ? 0 : AppOrbit.COUNT];
+        for (int i = 0; i < tiles.length; i++) tiles[i] = new UnwrapMotion.ObjectPose();
     }
 
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
@@ -60,9 +67,10 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             }
             cursor = new Geometry(UnwrapMesh.cursor());
             if (scene == Scene.SIGN_IN) knot = new Geometry(UnwrapMesh.knot());
-            if (scene == Scene.ACCESS) {
-                track = new Geometry(UnwrapMesh.capsule(.47f, .49f, .14f));
-                thumb = new Geometry(UnwrapMesh.capsule(0f, .411f, .125f));
+            if (orbit != null) {
+                cell = glGetUniformLocation(model, "cell");
+                tile = new Geometry(UnwrapMesh.tile());
+                uploadPrint(AppTiles.atlas());
             }
             glClearColor(0, 0, 0, 1);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -70,6 +78,16 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             model = 0;
             failed.accept(e.getMessage());
         }
+    }
+
+    private void uploadPrint(Bitmap atlas) {
+        int[] name = new int[1];
+        glGenTextures(1, name, 0);
+        glBindTexture(GL_TEXTURE_2D, name[0]);
+        GLUtils.texImage2D(GL_TEXTURE_2D, 0, atlas, 0);
+        atlas.recycle();
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     }
 
     @Override public void onSurfaceChanged(GL10 gl, int w, int h) {
@@ -80,7 +98,11 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             motion.resize(w, h);
             switch (scene) {
                 case SIGN_IN -> motion.layout(h*.50f, size*.72f);
-                case ACCESS -> motion.layout(h*.67f, size*.425f);
+                case ACCESS -> {
+                    motion.layout(h*.5f, size*.342f);
+                    orbit.resize(w, h);
+                    orbit.advance(0, android.animation.ValueAnimator.areAnimatorsEnabled());
+                }
                 case HOME -> motion.layout(h*.414f, size*.506f);
                 case WELCOME -> { /* Layout follows the measured greeting. */ }
             }
@@ -91,6 +113,7 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
         if (model == 0) return;
         synchronized (motion) {
             motion.sample(frame);
+            if (orbit != null) orbit.sample(tiles);
             age = motion.age();
             speed = motion.angularSpeed();
         }
@@ -117,17 +140,21 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
         }
         if (character.radius > 0) {
             glUniform1f(illumination, frame.light);
+            glEnable(GL_CULL_FACE);
             if (scene == Scene.SIGN_IN) {
                 float exposure = .68f * (ease(.26f,.335f,age) - ease(.335f,.412f,age))
                     + ease(.38f,.515f,age) - .21f * (ease(.50f,.55f,age) - ease(.55f,.645f,age));
                 float spin = 6.283f * ease(0,.9f,age) + .115f*(float)Math.sin(age*1.6f) - .03f*speed;
-                glUniform4f(effects, exposure, spin, 0, 0);
+                glUniform2f(effects, exposure, spin);
                 frame.lookY += .265f * ease(.12f,.39f,age);
                 frame.lookX -= .055f * ease(.12f,.39f,age);
-            } else if (scene == Scene.ACCESS) {
-                drawSwitch(character);
+            } else if (orbit != null) {
+                for (int i = 0; i < tiles.length; i++) {
+                    if (tiles[i].radius < 1) continue;
+                    glUniform2f(cell, i % 4, i / 4);
+                    draw(tile, tiles[i], 4);
+                }
             }
-            glEnable(GL_CULL_FACE);
             glUniform3f(body, frame.squash, frame.taper, frame.bend);
             glUniform4f(face, frame.eyes, frame.rightEye, frame.lookX, frame.lookY);
             if (scene == Scene.SIGN_IN) {
@@ -145,29 +172,6 @@ final class UnwrapRenderer implements GLSurfaceView.Renderer {
             float size = frame.dotRadius * 6.6f;   // the dot in its inner half, its ripple out to the edge (OVERLAY)
             overlay(frame.dotX, frame.dotY, size, size, frame.pulse);
         }
-    }
-
-    /** A demonstration, independent of the real permission. The tip depresses
-     * the thumb, follows its spring and then lifts off the glass. */
-    private void drawSwitch(UnwrapMotion.ObjectPose character) {
-        float t = age % 5;
-        float press = ease(.38f,.67f,t) - ease(.84f,1.23f,t);
-        float on = ease(.68f,1.09f,t) - ease(4.34f,4.85f,t);
-        float rebound = ease(1f,1.12f,t) - ease(1.12f,1.38f,t);
-        glUniform4f(effects, 0, 0, on + .045f*rebound, press);
-        toggle.place(width*.452f, height*.363f + size*.022f*press, size*.39f,
-            -.24f, .19f, .14f - .042f*press);
-        glEnable(GL_CULL_FACE);
-        draw(track, toggle, 4);
-        draw(thumb, toggle, 5);
-
-        character.x += size * (.076f + .142f*on - .09f*press);
-        character.y += size * (-.063f*press - .04f*on + .039f*rebound);
-        character.z = size*.209f;
-        frame.squash += .086f*rebound - .14f*press;
-        frame.lookX -= .056f;
-        frame.lookY += .049f;
-        frame.eyes = frame.rightEye = Math.min(frame.eyes, 1 - .9f*(ease(.61f,.685f,t)-ease(.685f,.82f,t)));
     }
 
     private void draw(Geometry mesh, UnwrapMotion.ObjectPose pose, int piece) {

@@ -19,6 +19,7 @@ final class SkyView extends KineticView {
     private final UnwrapMotion motion;
     private final Scene scene;
     private final UnwrapRenderer renderer;
+    private final AppOrbit orbit;
     private final Listener listener;
     private final int slop;
     private float startX, startY;
@@ -34,11 +35,12 @@ final class SkyView extends KineticView {
             Log.w("Skydroid", "Could not render artwork: " + error);
             if (isAttachedToWindow()) listener.failed();
         }));
+        orbit = renderer.orbit;
         setRenderer(renderer);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
         if (scene == Scene.WELCOME) {
             setFocusable(true);
-            setContentDescription("Open the foil pouch to meet Skydroid");
+            setContentDescription("Open the foil pouch to meet Skye");
             setOnClickListener(v -> {
                 synchronized (motion) {
                     if (motion.opening()) return;
@@ -69,7 +71,10 @@ final class SkyView extends KineticView {
 
     @Override void tick(float ms, boolean animate) {
         boolean landed = motion.landed();
-        synchronized (motion) { motion.advance(ms, animate); }
+        synchronized (motion) {
+            motion.advance(ms, animate);
+            if (orbit != null) orbit.advance(ms * .001f, animate);
+        }
         if (scene != Scene.WELCOME) return;
         if (!landed && motion.landed() && animate) performHapticFeedback(HapticFeedbackConstants.GESTURE_END);
         if (motion.opening()) listener.progress(motion);
@@ -111,9 +116,9 @@ final class SkyView extends KineticView {
         startX = x;
         startY = y;
         moved = false;
-        if (scene == Scene.ACCESS) return true;
         boolean grip;
         synchronized (motion) {
+            if (orbit != null && orbit.touch(x, y)) return true;
             grip = motion.down(x, y);
             if (!motion.holding()) return false;
         }
@@ -123,16 +128,26 @@ final class SkyView extends KineticView {
 
     @Override void drag(float x, float y) {
         if (Math.hypot(x - startX, y - startY) > slop) moved = true;
-        if (scene == Scene.ACCESS || (!moved && scene == Scene.SIGN_IN)) return;
+        if (!moved && scene != Scene.WELCOME) return;
         int tick = (int) (motion.torn() * 10);
         boolean opened;
-        synchronized (motion) { opened = motion.move(x, y); }
+        synchronized (motion) {
+            if (orbit != null && orbit.holding()) {
+                orbit.drag(x, y);
+                return;
+            }
+            opened = motion.move(x, y);
+        }
         if (opened) begin();
         else if (tick != (int) (motion.torn() * 10)) performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK);
     }
 
     @Override void lift(float vx, float vy, boolean released) {
         synchronized (motion) {
+            if (orbit != null && orbit.holding()) {
+                orbit.release(moved ? vx : 0, moved ? vy : 0, !moved && released);
+                return;
+            }
             motion.up(moved ? vx : 0, moved ? vy : 0);
             if (!moved && released && scene != Scene.WELCOME) motion.replay();
         }

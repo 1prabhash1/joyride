@@ -12,9 +12,8 @@ final class UnwrapMotion {
     static final float INTRO = FLIGHT + SetupTokens.FLY_MS;
     // Each hold starts after the previous fade is complete. Taps seek these same cues.
     static final float HI = SetupTokens.INTRO_PAUSE_MS;
-    static final float HEART = HI + SetupTokens.REVEAL_MS + SetupTokens.GREETING_HOLD_MS;
-    static final float PROMPT = HEART + SetupTokens.REVEAL_MS + SetupTokens.HEART_HOLD_MS;
-    static final float BUTTON = PROMPT + SetupTokens.REVEAL_MS + SetupTokens.PROMPT_HOLD_MS;
+    static final float DESCRIPTION = HI + SetupTokens.REVEAL_MS + SetupTokens.GREETING_HOLD_MS;
+    static final float BUTTON = DESCRIPTION + SetupTokens.REVEAL_MS + SetupTokens.DESCRIPTION_HOLD_MS;
     static final float READ = BUTTON + SetupTokens.REVEAL_MS;
     private static final float HOLD = INTRO + READ;
     private static final float CLEAR = .68f;
@@ -79,7 +78,7 @@ final class UnwrapMotion {
     void advanceIntro() {
         float t = introTime();
         if (t < 0 || t >= BUTTON) return;
-        float cue = t < HI ? HI : t < HEART ? HEART : t < PROMPT ? PROMPT : BUTTON;
+        float cue = t < HI ? HI : t < DESCRIPTION ? DESCRIPTION : BUTTON;
         skipped += cue - t;
         elapsed = INTRO + sweep + cue;
     }
@@ -424,8 +423,7 @@ final class UnwrapMotion {
         float nod = pulse(t, HI - 180, HI + 120, HI + 470) * moving;
         float lift = pulse(t, HI + 155, HI + 595, HI + 1500) * moving;
         float breathe = (float) sin(t * .00215f) * ease(0, 1400, t) * moving;
-        float blink = (pulse(t, 2820, 2880, 3010) + pulse(t, 7080, 7150, 7280)
-            + pulse(t, PROMPT, PROMPT + 68, PROMPT + 200)) * moving;
+        float blink = (pulse(t, 2820, 2880, 3010) + pulse(t, 7080, 7150, 7280)) * moving;
         float glance = pulse(ms, BUTTON, BUTTON + 175, READ);
         float y = .055f * nod - .056f * lift + .032f * breathe - .025f * glance;
         f.cursor.place(cx, introY + introRadius * y, introRadius, .07f * lift - .05f * breathe,

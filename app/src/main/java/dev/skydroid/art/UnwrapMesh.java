@@ -226,22 +226,21 @@ final class UnwrapMesh {
         return low * squash / (1 - low * taper);
     }
 
-    /** Revolve a softened capsule around a horizontal segment for the switch and its thumb. */
-    static UnwrapMesh capsule(float halfLength, float radius, float depth) {
-        int w = 80, h = 32;
-        UnwrapMesh mesh = new UnwrapMesh(w, h, 1);
+    /** Softly bevelled squircle. Longitude continues around the rim, including a complete rear face. */
+    static UnwrapMesh tile() {
+        int w = 64, h = 26;
+        UnwrapMesh m = new UnwrapMesh(w, h, 1);
         for (int i = 0; i <= w; i++) {
             double a = 2 * PI * i / w;
+            double r = pow(pow(cos(a), 4) + pow(sin(a), 4), -.25);
             for (int j = 0; j <= h; j++) {
                 double b = PI * (j / (double) h - .5);
-                double r = pow(cos(b), .57);
-                float x = (float) (r * (radius * cos(a) + halfLength * signum(cos(a))));
-                float y = (float) (r * radius * sin(a));
-                float z = (float) (depth * copySign(pow(abs(sin(b)), .75), b));
-                mesh.point(0, i, j, x, y, z, 0, 0);
+                double extent = r * pow(cos(b), .46);
+                double z = .32 * copySign(pow(abs(sin(b)), .53), b);
+                m.point(0, i, j, (float) (extent * cos(a)), (float) (extent * sin(a)), (float) z, 0, 0);
             }
         }
-        mesh.normals(0, 1, true);
-        return mesh;
+        m.normals(0, 1, true);
+        return m;
     }
 }

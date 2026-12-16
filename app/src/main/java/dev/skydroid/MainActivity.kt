@@ -133,21 +133,17 @@ class MainActivity : Activity() {
         }
         when (val view = container.getChildAt(0)) {
             is SetupView -> if (page == Page.SIGN_IN) {
-                when {
-                    login.signedIn -> view.show("ChatGPT is connected",
-                        "Skydroid uses your ChatGPT account.", "Continue")
-                    signing -> view.show("Sign in with ChatGPT",
-                        "Finish sign-in in your browser, then return here.",
-                        if (browserUrl == null) "Opening sign-in…" else "Continue sign-in", busy = browserUrl == null)
-                    else -> view.show("Connect your\nChatGPT account",
-                        signInError ?: "During a session, Skydroid shares your screen with ChatGPT. Voice sessions also share microphone audio.",
-                        "Sign in with ChatGPT")
-                }
-            } else if (access) {
-                view.show("App access is on", "You can turn off Skydroid controls in Accessibility at any time.", "Continue")
+                val title = "I'm powered by ChatGPT"
+                if (signing) view.show(title, "Finish sign-in in your browser, then return here.",
+                    if (browserUrl == null) "Opening sign-in…" else "Continue sign-in", busy = browserUrl == null)
+                else view.show(title,
+                    signInError ?: "While in use, SkyDroid shares microphone and screen input with ChatGPT.",
+                    if (login.signedIn) "Continue" else "Sign in with ChatGPT")
             } else {
-                view.show("Let Skydroid\nuse your apps",
-                    "In Accessibility, turn on Skydroid controls. This lets Skydroid read the active window, tap, swipe, and type during a session.",
+                val title = "I can use any app you ask me to"
+                val controls = getString(R.string.controls_name)
+                if (access) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
+                else view.show(title, "Turn on $controls to let Skye use any apps you have installed.",
                     "Enable app access", canSkip = true)
             }
             is HomeView -> view.show(live, pending != null, message)

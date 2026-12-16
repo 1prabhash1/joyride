@@ -75,22 +75,21 @@ private fun Context.still() = ImageView(this).apply {
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
 
-/** Keep the pouch, floor and landing point fixed while the three measured paragraphs fade in. */
+/** Keep the pouch, floor and landing point fixed while Skye's introduction fades in. */
 internal class WelcomeView(context: Context, opened: Boolean, private val next: () -> Unit) :
     LinearLayout(context), SkyView.Listener {
-    private val lines = listOf("Hi, I’m Skydroid.", "I can tap, swipe, and type in your apps.", "Let’s get set up.")
-        .map { context.title(it).apply {
-            visibility = INVISIBLE
-            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        } }
+    private fun introLine(text: String) = context.title(text).apply {
+        visibility = INVISIBLE
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+
+    private val greeting = introLine("Hi, I'm Skye.")
+    private val description = introLine("You can ask me to do anything on your phone and I can do it... really, really fast.")
     private val copy = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(context.dp(20), 0, context.dp(20), 0)
-        lines.forEachIndexed { i, line ->
-            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                if (i > 0) topMargin = context.dp(24)
-            })
-        }
+        addView(greeting, MATCH_PARENT, WRAP_CONTENT)
+        addView(description, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(24) })
     }
     private val words = ScrollView(context).apply {
         visibility = INVISIBLE
@@ -110,7 +109,7 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
             val gap = minOf(height / 10, context.dp(37))
-            val y = maxOf(height / 4 + gap, minOf((this@WelcomeView.height - lines[0].lineHeight) / 2,
+            val y = maxOf(height / 4 + gap, minOf((this@WelcomeView.height - greeting.lineHeight) / 2,
                 height - copy.height - gap))
             words.layout(0, y, width, minOf(height - context.dp(10), y + copy.height))
             val size = minOf(context.dp(179), width / 2, y - gap)
@@ -172,9 +171,8 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         }
         hint.visibility = INVISIBLE
         words.visibility = VISIBLE
-        fade(lines[0], UnwrapMotion.HI)
-        fade(lines[1], UnwrapMotion.HEART)
-        fade(lines[2], UnwrapMotion.PROMPT)
+        fade(greeting, UnwrapMotion.HI)
+        fade(description, UnwrapMotion.DESCRIPTION)
         fade(action, UnwrapMotion.BUTTON)
         ready = ms >= UnwrapMotion.BUTTON
     }
@@ -235,7 +233,7 @@ internal class SetupView(
         val center = object : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                val side = minOf(context.dp(280), measuredWidth, measuredHeight)
+                val side = minOf(context.dp(if (access) 344 else 280), measuredWidth, measuredHeight)
                 val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)
                 getChildAt(0).measure(exact, exact)
             }

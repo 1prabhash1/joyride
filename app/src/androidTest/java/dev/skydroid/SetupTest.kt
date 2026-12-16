@@ -61,11 +61,15 @@ class SetupTest {
     @Test fun openingThePackageSurvivesRecreationAndRequiresSignIn() = withSetup(false, false) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
-                val pouch = a.controls().single { it.contentDescription == "Open the foil pouch to meet Skydroid" }
+                val pouch = a.controls().single { it.contentDescription == "Open the foil pouch to meet Skye" }
                 assertTrue(pouch.performClick())
             }
             scenario.recreate()
+            scenario.awaitText("Hi, I'm Skye.")
+            scenario.awaitText("You can ask me to do anything on your phone and I can do it... really, really fast.")
             scenario.onActivity { it.button("Next").performClick() }
+            scenario.awaitText("I'm powered by ChatGPT")
+            scenario.awaitText("While in use, SkyDroid shares microphone and screen input with ChatGPT.")
             scenario.awaitText("Sign in with ChatGPT")
             scenario.onActivity { a ->
                 assertEquals(1, a.controls().filterIsInstance<Button>().count())
@@ -78,6 +82,8 @@ class SetupTest {
     @Test fun skipPersistsAndStartCanRecoverAccess() = withSetup(true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.awaitText("I can use any app you ask me to")
+            scenario.awaitText("Turn on SkyDroid Controls to let Skye use any apps you have installed.")
             scenario.onActivity { it.button("Skip for now").performClick() }
             scenario.awaitText("Start")
         }
