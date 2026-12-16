@@ -12,7 +12,7 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 2. Sign in with ChatGPT in your browser, then return to Joyride.
 3. Choose **Enable app access** or **Skip for now**. In Android’s Accessibility settings, [tap **Joyride Controls** and turn on **Use Joyride Controls**](docs/controls.jpg). If you skip, Joyride asks again when you start a session.
 
-Tap **Start** for voice. Tap **•••** in the top right or hold **Start** to type a task, manage app access, replay setup, or sign out.
+Tap **Start** for voice. Tap **•••** in the top right or hold **Start** to add the widget or sign out. Debug builds also include **Replay setup** in this menu.
 
 To start from your home screen, tap **•••**, choose **[Add Home screen widget](docs/widget.png)** and confirm placement. On supported launchers, Joyride also offers this shortcut once after your first session if you haven’t added the widget. You can also find **Joyride → Start Joyride** (1×1) in the widget picker. The widget uses the same microphone and screen-sharing prompts as **Start**.
 
