@@ -352,7 +352,9 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
                 minimumHeight = context.dp(48)
                 setOnClickListener { discord() }
             }, WRAP_CONTENT, WRAP_CONTENT)
-            addView(context.label(context.getText(R.string.home_credit)).apply {
+            addView(context.label(context.getText(R.string.home_credit), size = 14).apply {
+                // Match the bottom baseline of the standard setup captions.
+                setLastBaselineToBottomHeight(status.paint.fontMetricsInt.descent)
                 setLinkTextColor(ink)
                 movementMethod = LinkMovementMethod.getInstance()
             })
