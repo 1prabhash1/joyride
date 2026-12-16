@@ -90,7 +90,7 @@ class SetupTest {
             assertEquals(next, signIn.footer("Sign in with ChatGPT"))
             assertEquals(next, access.footer("Skip for now"))
             assertEquals(welcome.footer("Drag the blue dot to open the package").top,
-                home.footer("Made by nOS · Not affiliated with OpenAI").top)
+                home.footer("Made by Fun, Inc. · Not affiliated with OpenAI").top)
         }
     }
 

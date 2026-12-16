@@ -356,7 +356,7 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
                 minimumHeight = context.dp(48)
                 setOnClickListener { discord() }
             }, WRAP_CONTENT, WRAP_CONTENT)
-            addView(context.label("Made by nOS · Not affiliated with OpenAI"))
+            addView(context.label("Made by Fun, Inc. · Not affiliated with OpenAI"))
         }
         addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
     }
