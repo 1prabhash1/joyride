@@ -187,14 +187,14 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         pointer.point(x, y, press, travelMs)
     }
 
-    fun reset() {
+    fun targetChanged(available: Boolean) {
         clearArt()
-        pointer.clear()
+        pointer.targetChanged(available)
         banner.dismiss()
     }
 
     override fun close() {
-        reset()
+        targetChanged(false)
         for (view in listOf(layer, row)) {
             if (view.parent != null) wm.removeViewImmediate(view)
         }

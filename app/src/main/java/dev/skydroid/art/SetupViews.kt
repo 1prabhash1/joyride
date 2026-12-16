@@ -135,12 +135,10 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         minimumHeight = context.dp(48)
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
     }
-    private val action = context.pill("Next") { depart() }.apply { visibility = INVISIBLE }
+    private val action = context.pill("Next", tap = next).apply { visibility = INVISIBLE }
     private val still = context.still()
     private var art: SkyView? = null
     private var ready = false
-    private var leaving = false
-    private val finish = Runnable { if (isAttachedToWindow && leaving) next() }
     var unwrapped = opened
         private set
 
@@ -176,7 +174,7 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
             if (opened) surface.rest()
         } else failed()
         for (target in listOf(stage, copy)) {
-            target.setOnClickListener { if (ready) depart() else art?.advanceIntro() }
+            target.setOnClickListener { if (ready) next() else art?.advanceIntro() }
             target.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
@@ -187,7 +185,6 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         stage.addView(still, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         unwrapped = true
         reveal(UnwrapMotion.READ)
-        if (leaving) finish.run()
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
@@ -204,11 +201,7 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
             unwrapped = true
             hint.animate().alpha(0f).setDuration(210).start()
         }
-        if (motion.leaving()) {
-            words.alpha = 1 - UnwrapMotion.ease(0f, .235f, motion.exitTime())
-            action.alpha = 1 - UnwrapMotion.ease(0f, .19f, motion.exitTime())
-            if (motion.done()) post(finish)
-        } else if (motion.introTime() >= 0) reveal(motion.introTime())
+        if (motion.introTime() >= 0) reveal(motion.introTime())
     }
 
     private fun reveal(ms: Float) {
@@ -225,17 +218,8 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         ready = ms >= UnwrapMotion.BUTTON
     }
 
-    private fun depart() {
-        if (!ready || leaving) return
-        leaving = true
-        val surface = art ?: return next()
-        postDelayed(finish, SetupTokens.EXIT_MS.toLong() + 500)
-        surface.depart()
-    }
-
     override fun onDetachedFromWindow() {
         pulse.cancel()
-        removeCallbacks(finish)
         super.onDetachedFromWindow()
     }
 }
@@ -309,11 +293,18 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
     private val control = FrameLayout(context)
     private val footer = LinearLayout(context)
     private val status = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val menu = ImageButton(context).apply {
+        setImageResource(R.drawable.more)
+        setBackgroundResource(R.drawable.more_background)
+        contentDescription = context.getString(R.string.more_options)
+        filterTouchesWhenObscured = true
+        setOnClickListener { options() }
+    }
     private val button = object : Button(context) {
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
             if (isLongClickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction(
-                AccessibilityNodeInfo.ACTION_LONG_CLICK, "More options"))
+                AccessibilityNodeInfo.ACTION_LONG_CLICK, context.getString(R.string.more_options)))
         }
 
         override fun setPressed(pressed: Boolean) {
@@ -341,6 +332,10 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
 
     init {
         val size = context.dp(204)
+        addView(menu, LayoutParams(context.dp(48), context.dp(48), Gravity.TOP or Gravity.END).apply {
+            topMargin = context.dp(8)
+            marginEnd = context.dp(14)
+        })
         control.addView(art, MATCH_PARENT, MATCH_PARENT)
         control.addView(button, MATCH_PARENT, MATCH_PARENT)
         addView(control, LayoutParams(size, size, Gravity.CENTER))
@@ -364,7 +359,7 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
     // Keep the button centered unless the footer or a multi-line error would overlap it.
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         super.onMeasure(widthSpec, heightSpec)
-        val required = control.measuredHeight + status.measuredHeight + footer.measuredHeight + context.dp(56)
+        val required = control.measuredHeight + status.measuredHeight + footer.measuredHeight + context.dp(96)
         if (measuredHeight < required) super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(required, MeasureSpec.EXACTLY))
     }
 
@@ -381,6 +376,7 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
         button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)
         button.isEnabled = live || !pending
         button.isLongClickable = !live && !pending
+        menu.visibility = if (live || pending) INVISIBLE else VISIBLE
         if (addWidget != null && !live && !pending && message.isEmpty()) {
             status.setText(R.string.add_widget)
             status.setTextColor(0xff67b3ff.toInt())

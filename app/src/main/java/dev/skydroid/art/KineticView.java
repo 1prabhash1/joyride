@@ -47,10 +47,9 @@ abstract class KineticView extends GLSurfaceView {
         release(false);
     }
 
-    final void restart(boolean immediate) {
+    final void restart() {
         pauseFrames();
-        if (immediate) advance();
-        else if (visible) postOnAnimation(frame);
+        if (visible) postOnAnimation(frame);
     }
 
     private void advance() {

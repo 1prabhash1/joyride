@@ -14,7 +14,9 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     private val d = resources.displayMetrics.density
     private val glide = PathInterpolator(.2f, 0f, .15f, 1f)
     private val ink = 0xff161522.toInt()
-    private var placed = false
+    // A visual position only. Input authorization and gesture coordinates belong to the current window.
+    private var destination: PointF? = null
+    private var available = false
     // The rounded tip of the rendered cursor is at (4, 4) inside its 44 dp box.
     private val cursor = ImageView(context).apply {
         setImageResource(R.drawable.cursor)
@@ -39,34 +41,57 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         addView(cursor, (44*d).toInt(), (44*d).toInt())
         cursor.pivotX = 4 * d
         cursor.pivotY = 4 * d
-        clear()
+        targetChanged(false)
     }
 
-    fun clear() {
-        placed = false
-        cursor.animate().cancel()
+    fun targetChanged(available: Boolean) {
+        this.available = available
         pulse.animate().cancel()
-        cursor.alpha = 0f
         pulse.alpha = 0f
+        if (available) {
+            showIfReady()
+        } else {
+            cursor.animate().cancel()
+            cursor.alpha = 0f
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        showIfReady()
+    }
+
+    private fun showIfReady() {
+        if (!available || cursor.alpha != 0f || width == 0 || height == 0) return
+        // Park clear of the Stop control and the center of the screen until the first move.
+        val last = destination
+        point(last?.x ?: width * .78f, last?.y ?: height * .20f)
     }
 
     fun point(x: Float, y: Float, press: Boolean = false, travelMs: Long = 100) {
+        if (!available) return
+        val moved = destination?.equals(x, y) != true
+        if (moved) destination = PointF(x, y)
+        if (width == 0 || height == 0) return
         val left = x - cursor.pivotX
         val top = y - cursor.pivotY
         val sx = if (x + 41*d > width) -1f else 1f
         val sy = if (y + 41*d > height) -1f else 1f
-        cursor.animate().cancel()
-        cursor.alpha = 1f
-        cursor.scaleX = sx
-        cursor.scaleY = sy
-        if (press || !placed) {
-            cursor.translationX = left
-            cursor.translationY = top
-        } else {
-            cursor.animate().translationX(left).translationY(top)
-                .setDuration(travelMs).setInterpolator(glide).start()
+        // A move and its click often arrive before the same display frame. Scale independently
+        // so the click never cancels the trip to the point or delays the injected gesture.
+        if (moved || cursor.alpha == 0f) {
+            cursor.animate().cancel()
+            cursor.scaleX = sx
+            cursor.scaleY = sy
+            if (cursor.alpha == 0f) {
+                cursor.translationX = left
+                cursor.translationY = top
+                cursor.alpha = 1f
+            } else {
+                cursor.animate().translationX(left).translationY(top)
+                    .setDuration(travelMs).setInterpolator(glide).start()
+            }
         }
-        placed = true
         if (!press) return
         pulse.animate().cancel()
         pulse.translationX = x - 31*d

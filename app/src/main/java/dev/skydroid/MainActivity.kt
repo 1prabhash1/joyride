@@ -1,10 +1,12 @@
 package dev.skydroid
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -13,6 +15,7 @@ import android.provider.Settings
 import android.text.InputFilter
 import android.view.*
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -30,6 +33,8 @@ class MainActivity : Activity() {
     private val access get() = SkydiveWindows.instance != null
     private val back = OnBackInvokedCallback { goBack() }
     private lateinit var container: ScrollView
+    private lateinit var pages: FrameLayout
+    private val current get() = pages.getChildAt(pages.childCount - 1)
     private lateinit var page: Page
     private var unwrapped = false
     private var awaitingLogin = false
@@ -55,6 +60,8 @@ class MainActivity : Activity() {
                 insets
             }
         }
+        pages = FrameLayout(this)
+        container.addView(pages, MATCH_PARENT, MATCH_PARENT)
         setContentView(container)
         unwrapped = state?.getBoolean("unwrapped") == true
         awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
@@ -77,7 +84,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString("page", page.name)
-        out.putBoolean("unwrapped", (container.getChildAt(0) as? WelcomeView)?.unwrapped ?: unwrapped)
+        out.putBoolean("unwrapped", (current as? WelcomeView)?.unwrapped ?: unwrapped)
         out.putBoolean("awaitingLogin", awaitingLogin)
         out.putBoolean("awaitingAccess", awaitingAccess)
         out.putBoolean("fromHome", fromHome)
@@ -90,7 +97,10 @@ class MainActivity : Activity() {
         if (::page.isInitialized && page == next) return
         offerWidget = false
         page = next
-        container.removeAllViews()
+        val intro = (current as? WelcomeView)?.takeIf {
+            next == Page.SIGN_IN && it.width > 0 && ValueAnimator.areAnimatorsEnabled()
+        }
+        if (intro == null) pages.removeAllViews()
         val screen = when (next) {
             Page.WELCOME -> WelcomeView(this, unwrapped) {
                 unwrapped = true
@@ -103,7 +113,15 @@ class MainActivity : Activity() {
                 if (live) SkydiveForeground.active?.end() else start("")
             }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
         }
-        container.addView(screen, MATCH_PARENT, MATCH_PARENT)
+        pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
+        if (intro != null) {
+            // Cover the greeting in place. Joy stays at his final pose until the new page passes.
+            intro.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            screen.setBackgroundColor(Color.BLACK)
+            screen.translationX = intro.width.toFloat()
+            screen.animate().translationX(0f).setDuration(300).setInterpolator(DecelerateInterpolator())
+                .withEndAction { pages.removeView(intro) }.start()
+        }
         container.scrollTo(0, 0)
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
         if (next == Page.SIGN_IN || next == Page.ACCESS)
@@ -133,7 +151,7 @@ class MainActivity : Activity() {
             pending = null
             return show(Page.SIGN_IN)
         }
-        when (val view = container.getChildAt(0)) {
+        when (val view = current) {
             is SetupView -> if (page == Page.SIGN_IN) {
                 val title = "I'm powered by ChatGPT"
                 if (signing) view.show(title, "Finish sign-in in your browser, then return here.",
@@ -197,7 +215,12 @@ class MainActivity : Activity() {
         if (access) return finishSetup()
         awaitingAccess = true
         try {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            // Stock Settings scrolls to and highlights this preference. Other Settings apps can ignore it.
+            val service = ComponentName(this, SkydiveWindows::class.java)
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .putExtra(":settings:fragment_args_key", service.flattenToString()))
+            Toast.makeText(this, getString(R.string.controls_hint, getString(R.string.controls_name)),
+                Toast.LENGTH_LONG).show()
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "Open Accessibility in Android Settings.", Toast.LENGTH_LONG).show()
         }

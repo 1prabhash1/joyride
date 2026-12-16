@@ -16,7 +16,6 @@ final class UnwrapMotion {
     static final float BUTTON = DESCRIPTION + SetupTokens.REVEAL_MS + SetupTokens.DESCRIPTION_HOLD_MS;
     static final float READ = BUTTON + SetupTokens.REVEAL_MS;
     private static final float HOLD = INTRO + READ;
-    private static final float CLEAR = .68f;
     private static final float FOIL_GONE = 1.14f;
     private static final float PI_F = (float) PI;
     private final float dp;
@@ -26,7 +25,7 @@ final class UnwrapMotion {
     private float clock, idleTime, yaw = -.38f, pitch = .09f, roll = -.048f;
     private float spin, tiltSpeed, direction = 1;
     private float gripX, gripY, gripCut, squareAt, squareYaw, squarePitch, squareRoll, face;
-    private boolean holding, tearing, square, leaving;
+    private boolean holding, tearing, square;
     private final boolean floating;
     private float cut;
     private float elapsed = -1, sweep, skipped;
@@ -59,18 +58,15 @@ final class UnwrapMotion {
 
     boolean opening() { return elapsed >= 0; }
     boolean needsFoil() { return !floating && elapsed < SetupTokens.POUR_MS * FOIL_GONE + sweep; }
-    private float end() { return HOLD + sweep + (leaving ? SetupTokens.EXIT_MS : 0); }
+    private float end() { return HOLD + sweep; }
     boolean done() { return elapsed >= end(); }
     boolean needsFrames() { return floating || !done(); }
     boolean holding() { return holding; }
     boolean landed() { return elapsed >= SetupTokens.POUR_MS + sweep; }
     float torn() { return cut; }
     float introTime() { return elapsed - sweep - INTRO; }
-    boolean leaving() { return leaving; }
-    float exitTime() { return leaving ? (elapsed - sweep - HOLD) / SetupTokens.EXIT_MS : 0; }
 
     void rest() {
-        leaving = false;
         elapsed = end();
         cut = 1;
     }
@@ -81,12 +77,6 @@ final class UnwrapMotion {
         float cue = t < HI ? HI : t < DESCRIPTION ? DESCRIPTION : BUTTON;
         skipped += cue - t;
         elapsed = INTRO + sweep + cue;
-    }
-
-    void depart() {
-        if (leaving || introTime() < BUTTON) return;
-        elapsed = HOLD + sweep;
-        leaving = true;
     }
 
     /** A grip on the seam gives haptic feedback. A grip on the body just holds the rotation. */
@@ -305,8 +295,6 @@ final class UnwrapMotion {
             recover(f, (time - SetupTokens.POUR_MS) / SetupTokens.STAND_MS, size);
         } else if (time < INTRO) {
             fly(f, (time - FLIGHT) / SetupTokens.FLY_MS, size);
-        } else if (leaving) {
-            exit(f, exitTime());
         } else {
             introduce(f, introTime());
         }
@@ -434,27 +422,6 @@ final class UnwrapMotion {
         f.eyes = f.rightEye = 1 - .91f * blink + .095f * lift;
         f.lookX = 0;
         f.lookY = -.05f * glance;
-    }
-
-    /** Look up and launch through the top edge. */
-    private void exit(Frame f, float t) {
-        float look = pulse(t, 0, .116f, .46f);
-        float dip = pulse(t, .068f, .217f, .345f);
-        float spring = pulse(t, .229f, .36f, .565f);
-        float arc = pulse(t, .21f, .412f, CLEAR);
-        float u = clamp((t - .23f) / (CLEAR - .23f));
-        float travel = sq(u) * (2 - u);
-        float size = introRadius * (1 - .58f * ease(.325f, CLEAR, t));
-        float x = cx - .19f * introRadius * arc;
-        float y = mix(introY, -introRadius * .6f, travel) + introRadius * (.21f * dip - .042f * look);
-        f.cursor.place(x, y, t >= CLEAR ? 0 : size, .13f * look,
-            -.28f * look + .16f * dip - .12f * arc, .12f * dip - .26f * arc);
-        f.squash = 1 + .036f * look - .29f * dip + .33f * spring;
-        f.taper = -.10f * dip + .12f * spring;
-        f.bend = -.083f * dip + .17f * spring;
-        f.eyes = f.rightEye = 1 - .90f * dip + .12f * spring;
-        f.lookX = .035f * look;
-        f.lookY = .066f * look;
     }
 
     /** Small, out-of-phase movements keep the face alive between throws. The eyes lead the head. */

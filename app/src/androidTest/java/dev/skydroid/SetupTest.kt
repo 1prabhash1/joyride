@@ -110,12 +110,15 @@ class SetupTest {
                 assertEquals(sentence.indexOf("really"), text.getSpanStart(glow))
                 assertEquals(sentence.length, text.getSpanEnd(glow))
                 a.button("Next").performClick()
+                // The sign-in page enters immediately instead of waiting for another GL animation.
+                assertTrue(a.button("Sign in with ChatGPT").isShown)
             }
             scenario.awaitText("I'm powered by ChatGPT")
             scenario.awaitText("While in use, Joyride shares microphone and screen input with ChatGPT.")
             scenario.awaitText("Sign in with ChatGPT")
             scenario.onActivity { a ->
-                assertEquals(1, a.controls().filterIsInstance<Button>().count())
+                val signIn = a.controls().filterIsInstance<SetupView>().single()
+                assertEquals(1, signIn.descendants().filterIsInstance<Button>().count { it.isShown })
                 a.controls().single { it.contentDescription == "Back" }.performClick()
                 assertTrue(a.button("Next").isShown)
             }
@@ -146,12 +149,15 @@ class SetupTest {
         }
     }
 
-    @Test fun longPressKeepsTypingAndTheDraftOffTheMainScreen() = withSetup(true, true, true) {
+    @Test fun moreOptionsAndLongPressShareTheSameTaskDraft() = withSetup(true, true, true) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun dialog() = WindowInspector.getGlobalWindowViews().asSequence()
                 .drop(1).flatMap { it.descendants() }
-            fun openEditor() {
-                scenario.onActivity { a -> assertTrue(a.button("Start").performLongClick()) }
+            fun openEditor(longPress: Boolean) {
+                scenario.onActivity { a ->
+                    if (longPress) assertTrue(a.button("Start").performLongClick())
+                    else assertTrue(a.controls().single { it.contentDescription == "More options" }.performClick())
+                }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 scenario.onActivity {
                     val option = dialog().filterIsInstance<TextView>().single { it.text == "Type a task" }
@@ -160,7 +166,7 @@ class SetupTest {
                 }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             }
-            openEditor()
+            openEditor(longPress = false)
             scenario.onActivity {
                 val input = dialog().filterIsInstance<EditText>().single()
                 assertEquals("What should Joy do?", input.hint.toString())
@@ -171,7 +177,7 @@ class SetupTest {
                 dialog().filterIsInstance<Button>().single { it.text == "Cancel" }.performClick()
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            openEditor()
+            openEditor(longPress = true)
             scenario.onActivity {
                 assertEquals("Show the stopwatch", dialog().filterIsInstance<EditText>().single().text.toString())
             }
