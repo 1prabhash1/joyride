@@ -13,7 +13,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /** Only the compact control row accepts touches. Artwork uses full-screen coordinates. */
-internal class SkydiveOverlays(private val ax: SkydiveWindows, private val announcementMs: Long,
+internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: Long,
     stop: () -> Unit) : AutoCloseable {
     private val wm = ax.getSystemService(WindowManager::class.java)!!
     private fun dp(v: Int) = (v * ax.resources.displayMetrics.density).roundToInt()
@@ -118,10 +118,12 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, private val annou
         button.stateDescription = ax.getString(if (voice) R.string.listening else R.string.working)
         connecting.visibility = View.GONE
         meter.start(voice)
-        if (voice) pointer.greet(announcementMs)
+        if (voice) pointer.greet(6_000)
     }
 
     fun level(bands: DoubleArray) = meter.level(bands)
+
+    fun dismissGreeting() = pointer.dismissGreeting()
 
     fun announce(value: String) = banner.show(value).also { if (it) pointer.dismissGreeting() }
 

@@ -1,5 +1,6 @@
 package dev.skydroid.skydive
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
 import android.view.Gravity
@@ -29,6 +30,13 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
             setShadowLayer(2.5f*d, 0f, 1f*d, 0xbd10142c.toInt())
         })
     }
+    // Animate only rotation, around the tip. Gliding and pressing own translation and scale.
+    private val idle = CursorIdle()
+    private val rocking = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = CursorIdle.PERIOD_MS
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { cursor.rotation = idle.angle(it.currentPlayTime) }
+    }
     private val pulse = object : View(context) {
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         override fun onDraw(canvas: Canvas) {
@@ -54,7 +62,11 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
 
     fun greet(durationMs: Long) {
         if (greeting != null) return
-        greeting = SkydiveAnnouncement(context, durationMs, besideCursor = true)
+        greeting = SkydiveAnnouncement(context, durationMs, besideCursor = true).apply {
+            // Keep the moving tip in front. A separate alpha layer would clip the soft shadow.
+            translationZ = -1f
+            forceHasOverlappingRendering(false)
+        }
         addView(greeting, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
             leftMargin = (12*d).roundToInt()
         })
@@ -64,7 +76,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
 
     fun dismissGreeting() {
         greetingPending = false
-        greeting?.dismiss()
+        greeting?.fadeOut()
     }
 
     fun targetChanged(available: Boolean) {
@@ -77,7 +89,19 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
             greeting?.dismiss()
             cursor.animate().cancel()
             cursor.alpha = 0f
+            stopIdle()
         }
+    }
+
+    private fun stopIdle() {
+        rocking.cancel()
+        cursor.rotation = 0f
+        idle.reset()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopIdle()
+        super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -102,13 +126,15 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
             val last = destination
             move(last?.x ?: width * .78f, last?.y ?: height * .20f, false, 0)
         }
+        val bubble = greeting ?: return
+        if (!isAttachedToWindow) return
+        if (!rocking.isStarted && ValueAnimator.areAnimatorsEnabled()) rocking.start()
         if (!greetingPending) return
         // onSizeChanged runs after measuring the children. Change the text outside that layout.
         if (isInLayout) {
             post { showIfReady() }
             return
         }
-        val bubble = greeting ?: return
         val params = bubble.layoutParams as LayoutParams
         params.rightMargin = (width - cursor.x + 8*d).roundToInt()
         greetingPending = !bubble.show(context.getString(R.string.voice_greeting))
@@ -124,6 +150,9 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         val moved = destination?.equals(x, y) != true
         if (moved) destination = PointF(x, y)
         if (width == 0 || height == 0) return
+        if (rocking.isStarted && (moved || press)) {
+            idle.move(rocking.currentPlayTime, if (press) maxOf(travelMs, PRESS_MS) else travelMs)
+        }
         val left = x - cursor.pivotX
         val top = y - cursor.pivotY
         val sx = if (x + 41*d > width) -1f else 1f
@@ -153,7 +182,11 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         pulse.animate().scaleX(1f).scaleY(1f).alpha(0f).setDuration(310).start()
         cursor.scaleX = sx * .82f
         cursor.scaleY = sy * .74f
-        cursor.animate().scaleX(sx).scaleY(sy).setDuration(190)
+        cursor.animate().scaleX(sx).scaleY(sy).setDuration(PRESS_MS)
             .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+    }
+
+    private companion object {
+        const val PRESS_MS = 190L
     }
 }

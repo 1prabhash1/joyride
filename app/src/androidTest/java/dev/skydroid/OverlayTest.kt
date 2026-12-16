@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.skydroid.MainActivity
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -56,15 +57,17 @@ class OverlayTest {
         bitmap.recycle()
     }
 
-    @Test fun voiceGreetingWaitsForJoyAndDoesNotFollowTheFirstMove() {
+    @Test fun voiceGreetingWaitsForJoyAndFadesOnTheFirstMove() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val driver = InstrumentationRegistry.getInstrumentation()
             val parked = CountDownLatch(1)
+            val hidden = CountDownLatch(1)
             lateinit var pointer: SkydivePointer
             lateinit var greeting: SkydiveAnnouncement
             scenario.onActivity { activity ->
                 pointer = SkydivePointer(activity)
                 activity.addContentView(pointer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                pointer.greet(6500)
+                pointer.greet(6_000)
                 greeting = pointer.getChildAt(2) as SkydiveAnnouncement
                 assertFalse(greeting.isShown)
                 greeting.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -74,7 +77,8 @@ class OverlayTest {
                 pointer.targetChanged(true)
             }
             assertTrue(parked.await(3, TimeUnit.SECONDS))
-            scenario.onActivity {
+            // Joy keeps animating, so don't wait for ActivityScenario's idle check.
+            driver.runOnMainSync {
                 val cursor = pointer.getChildAt(1)
                 val text = greeting.getChildAt(0) as TextView
                 assertEquals("How can I help?", text.text.toString())
@@ -86,12 +90,25 @@ class OverlayTest {
                 if (text.lineCount == 1) assertEquals(greeting.height / 2f, radius, .01f)
                 else assertTrue(radius < greeting.height / 2f)
                 pointer.point(100f, 200f)
+                pointer.point(100f, 200f, press = true)
+                if (ValueAnimator.areAnimatorsEnabled()) assertTrue(greeting.isShown)
+                greeting.postOnAnimation(object : Runnable {
+                    override fun run() {
+                        if (!greeting.isShown) hidden.countDown()
+                        else if (greeting.isAttachedToWindow) greeting.postOnAnimation(this)
+                    }
+                })
+            }
+            assertTrue(hidden.await(3, TimeUnit.SECONDS))
+            driver.runOnMainSync {
                 assertFalse(greeting.isShown)
                 pointer.targetChanged(false)
+                assertEquals(0f, pointer.getChildAt(1).rotation, 0f)
                 pointer.targetChanged(true)
-                pointer.greet(6500)
+                pointer.greet(6_000)
                 assertFalse(greeting.isShown)
                 assertEquals(3, pointer.childCount)
+                pointer.targetChanged(false)
             }
         }
     }

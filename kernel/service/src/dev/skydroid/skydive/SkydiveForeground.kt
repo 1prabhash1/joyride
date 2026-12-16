@@ -135,6 +135,8 @@ class SkydiveForeground : android.app.Service() {
         observe()
         val window = target ?: return done(false)
         if (p.optLong("input_window", -1) != generation || count == 0) return done(false)
+        // Shortcuts and typing can start an action without moving the pointer.
+        if (method == "press_key" || method == "type_text") controls?.dismissGreeting()
         try {
             when (method) {
                 "skydive_label" -> done(controls?.announce(p.getString("text")) == true)

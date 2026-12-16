@@ -24,7 +24,8 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         includeFontPadding = false
     }
     private val bubble = SkydiveBubble(resources.displayMetrics.density, words.paint)
-    private val expiry = Runnable { dismiss() }
+    private var fading = false
+    private val expiry = Runnable { if (besideCursor) fadeOut() else dismiss() }
 
     init {
         visibility = INVISIBLE
@@ -61,11 +62,20 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         return true
     }
 
+    fun fadeOut() {
+        if (visibility != VISIBLE || fading) return
+        fading = true
+        removeCallbacks(expiry)
+        animate().alpha(0f).setDuration(160).withEndAction { dismiss() }.start()
+    }
+
     fun dismiss() {
         if (visibility != VISIBLE) return
         removeCallbacks(expiry)
         animate().cancel()
         visibility = INVISIBLE
+        fading = false
+        alpha = 1f
         words.text = null
     }
 
