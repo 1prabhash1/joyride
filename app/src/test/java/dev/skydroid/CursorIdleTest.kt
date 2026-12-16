@@ -8,10 +8,11 @@ class CursorIdleTest {
     @Test fun rocksSmoothlyAcrossTheLoopAndResetsWhenHidden() {
         val idle = CursorIdle()
         assertEquals(0f, idle.angle(0), 0f)
-        assertTrue(abs(idle.angle(600)) > 5f)
-        for (ms in 500L..5000L) {
-            assertTrue(abs(idle.angle(ms)) < 8f)
-            assertTrue(abs(idle.angle(ms) - idle.angle(ms - 1)) < .03f)
+        assertEquals(-3.5f, idle.angle(1200), .001f)
+        assertEquals(3.5f, idle.angle(3600), .001f)
+        for (ms in 500L..5300L) {
+            assertTrue(abs(idle.angle(ms)) < 4f)
+            assertTrue(abs(idle.angle(ms) - idle.angle(ms - 1)) < .007f)
         }
         idle.move(5000, 200)
         idle.reset()
@@ -29,13 +30,13 @@ class CursorIdleTest {
             assertEquals(pose - previous, idle.angle(at + 1) - pose, .002f)
         }
         move(550, 200)
-        assertTrue(abs(idle.angle(625)) in 2f..5f)
+        assertEquals(CursorIdle().angle(625) * .5f, idle.angle(625), .001f)
         move(625, 190)
         assertEquals(0f, idle.angle(700), 0f)
         assertEquals(0f, idle.angle(1000), 0f)
         move(1300, 100)
         assertEquals(0f, idle.angle(1500), 0f)
         assertTrue(abs(idle.angle(1650)) < .02f)
-        assertTrue(abs(idle.angle(2100)) > 5f)
+        assertEquals(CursorIdle().angle(2120), idle.angle(2120), .001f)
     }
 }
