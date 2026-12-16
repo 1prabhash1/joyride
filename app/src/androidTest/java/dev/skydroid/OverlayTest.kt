@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -19,6 +20,42 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class OverlayTest {
+    @Test fun bubblePaddingGrowsWithLargeTextAndKeepsTheOriginalMinimum() {
+        val text = Paint().apply { typeface = SkydiveBubble.typeface }
+        for ((size, side, height) in listOf(Triple(15, 12, 33), Triple(17, 12, 35), Triple(32, 23, 66))) {
+            text.textSize = size.toFloat()
+            val bubble = SkydiveBubble(1f, text)
+            assertEquals(side, bubble.side)
+            assertEquals(height, text.getFontMetricsInt(null) + bubble.top + bubble.bottom)
+            bubble.fit(1, height)
+            assertEquals(height / 2f, bubble.cornerRadius, .01f)
+            bubble.fit(2, height + 36)
+            assertTrue(bubble.cornerRadius < (height + 36) / 2f)
+        }
+    }
+
+    @Test fun bubbleDrawsItsOutlineAndShadowOutsideTheTextBox() {
+        val text = Paint().apply {
+            typeface = SkydiveBubble.typeface
+            textSize = 17f
+        }
+        val bubble = SkydiveBubble(1f, text)
+        val height = text.getFontMetricsInt(null) + bubble.top + bubble.bottom
+        assertEquals(35, height)
+        assertEquals(12, bubble.side)
+        assertEquals(0xf5111111.toInt(), bubble.paint.color)
+        bubble.fit(1, height)
+        bubble.setBounds(20, 20, 97, 20 + height)
+        val bitmap = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
+        bubble.draw(Canvas(bitmap))
+        // The outer edge is lighter than the fill, with a soft shadow offset below it.
+        assertTrue(Color.red(bitmap.getPixel(19, 37)) > Color.red(bitmap.getPixel(20, 37)))
+        val below = Color.alpha(bitmap.getPixel(58, 60))
+        assertTrue(below in 1..64)
+        assertTrue(below > Color.alpha(bitmap.getPixel(58, 14)))
+        bitmap.recycle()
+    }
+
     @Test fun voiceGreetingWaitsForJoyAndDoesNotFollowTheFirstMove() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val parked = CountDownLatch(1)

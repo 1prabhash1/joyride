@@ -42,6 +42,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     }
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        clipChildren = false // Let the greeting's shadow extend beyond the text view.
         // Touch coordinates and the parked cursor are measured from the left edge.
         layoutDirection = LAYOUT_DIRECTION_LTR
         addView(pulse, (62*d).toInt(), (62*d).toInt())

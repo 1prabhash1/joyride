@@ -86,29 +86,30 @@ internal class SkydiveInk(context: Context) : View(context) {
     }
 
     private fun caption(text: String, x: Float, y: Float, tint: Int, size: Float): (Canvas) -> Unit {
-        val bubble = SkydiveBubble(d)
-        // Keep explicitly requested dark lettering legible.
-        if (Color.luminance(tint) < .18f) bubble.setColor(0xf2ffffff.toInt())
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size.coerceIn(15*d, 32*d)
+            typeface = SkydiveBubble.typeface
             color = tint
         }
+        val bubble = SkydiveBubble(d, paint)
+        // Keep explicitly requested dark lettering legible.
+        if (Color.luminance(tint) < .18f) bubble.paint.color = 0xf5ffffff.toInt()
         val margin = (8*d).roundToInt()
         val maxWidth = (width - 2*(bubble.side + margin)).coerceAtLeast(1)
         val wrap = ceil(Layout.getDesiredWidth(text, paint)).toInt().coerceIn(1, maxWidth)
         val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, wrap)
-            .setIncludePad(false).setLineSpacing(bubble.lineGap, 1f)
+            .setIncludePad(false).setLineSpacing(bubble.lineGap.toFloat(), 1f)
             .setMaxLines(8).setEllipsize(TextUtils.TruncateAt.END).build()
         val w = wrap + 2*bubble.side
-        val h = lines.height + 2*bubble.vertical
+        val h = lines.height + bubble.top + bubble.bottom
         val left = (x.roundToInt() - bubble.side).coerceAtMost(width - w - margin).coerceAtLeast(margin)
-        val top = (y.roundToInt() - bubble.vertical).coerceAtMost(height - h - margin).coerceAtLeast(ceil(safeTop).toInt())
+        val top = (y.roundToInt() - bubble.top).coerceAtMost(height - h - margin).coerceAtLeast(ceil(safeTop).toInt())
         bubble.fit(lines.lineCount, h)
         bubble.setBounds(left, top, left + w, top + h)
         return { canvas ->
             bubble.draw(canvas)
             canvas.save()
-            canvas.translate((left + bubble.side).toFloat(), (top + bubble.vertical).toFloat())
+            canvas.translate((left + bubble.side).toFloat(), (top + bubble.top).toFloat())
             lines.draw(canvas)
             canvas.restore()
         }

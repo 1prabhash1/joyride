@@ -95,6 +95,7 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, private val annou
         WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
     private val layer = FrameLayout(ax).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        clipChildren = false // The announcement draws a shadow outside its bounds.
         addView(ink, MATCH_PARENT, MATCH_PARENT)
         addView(pointer, MATCH_PARENT, MATCH_PARENT)
         addView(banner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)

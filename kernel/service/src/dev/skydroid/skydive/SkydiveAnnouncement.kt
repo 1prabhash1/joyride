@@ -15,21 +15,22 @@ import kotlin.math.roundToInt
 internal class SkydiveAnnouncement(context: Context, private val durationMs: Long,
     private val besideCursor: Boolean = false) : LinearLayout(context) {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-    private val bubble = SkydiveBubble(resources.displayMetrics.density)
     private val words = TextView(context).apply {
         maxLines = 5
         ellipsize = TextUtils.TruncateAt.END
-        textSize = 16f
+        textSize = SkydiveBubble.TEXT_SIZE
+        typeface = SkydiveBubble.typeface
         setTextColor(Color.WHITE)
         includeFontPadding = false
-        setLineSpacing(bubble.lineGap, 1f)
     }
+    private val bubble = SkydiveBubble(resources.displayMetrics.density, words.paint)
     private val expiry = Runnable { dismiss() }
 
     init {
         visibility = INVISIBLE
         gravity = Gravity.CENTER_VERTICAL
         background = bubble
+        words.setLineSpacing(bubble.lineGap.toFloat(), 1f)
         if (!besideCursor) addView(ImageView(context).apply {
             setImageResource(R.drawable.cursor)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
