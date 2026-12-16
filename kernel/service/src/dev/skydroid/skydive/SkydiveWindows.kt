@@ -88,9 +88,11 @@ class SkydiveWindows : AccessibilityService() {
             !getSystemService(PowerManager::class.java)!!.isInteractive) return null
         val all = windows
         val focused = all.firstOrNull { it.isFocused } ?: return null
-        if (focused.type != AccessibilityWindowInfo.TYPE_APPLICATION || focused.displayId != 0) return null
+        if (focused.displayId != 0) return null
         if (binding?.window != focused.id) binding = null
         val root = focused.root
+        // A system window must identify itself through its tree, never a stale editor binding.
+        if (focused.type != AccessibilityWindowInfo.TYPE_APPLICATION && root == null) return null
         val input = if (root == null) {
             val bound = binding ?: return null
             val ime = inputMethod ?: return null
@@ -100,12 +102,22 @@ class SkydiveWindows : AccessibilityService() {
             bound
         } else null
         val pkg = root?.packageName?.toString() ?: input?.app ?: return null
-        if (pkg == packageName || pkg == "com.android.permissioncontroller" ||
-            pkg in setOf("com.android.systemui", "com.android.settings", "com.google.android.packageinstaller",
-                "com.android.packageinstaller", "com.google.android.permissioncontroller")) return null
+        if (pkg == packageName || !navigationAllowed(focused.type, pkg, root)) return null
         val field = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (field != null && (field.isPassword || SkydiveEditor.sensitive(field.inputType))) return null
         return Target(focused.id, pkg, all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.id,
             field?.takeIf { it.isEditable }, input)
+    }
+}
+
+// System UI also owns confirmation dialogs. Only accept the shade on an unlocked device.
+internal fun navigationAllowed(type: Int, pkg: String, root: AccessibilityNodeInfo?): Boolean {
+    if (type != AccessibilityWindowInfo.TYPE_APPLICATION && type != AccessibilityWindowInfo.TYPE_SYSTEM) return false
+    return when (pkg) {
+        "com.android.systemui" -> root != null && root.findAccessibilityNodeInfosByViewId(
+            "com.android.systemui:id/notification_stack_scroller").isNotEmpty()
+        "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+        "com.android.packageinstaller", "com.google.android.packageinstaller" -> false
+        else -> type == AccessibilityWindowInfo.TYPE_APPLICATION
     }
 }
