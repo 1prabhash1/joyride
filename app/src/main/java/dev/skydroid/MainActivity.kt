@@ -145,6 +145,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         val live = SkydiveForeground.active != null
         val access = SkydiveWindows.instance != null
+        android.util.Log.i("Skydroid", "Ready state: connected=" + login.signedIn + ", control=" + access + ", pending=" + signing)
         account.text = when {
             signing -> "Signing in…"
             login.signedIn -> "ChatGPT connected   ·   Sign out"

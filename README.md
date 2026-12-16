@@ -46,3 +46,12 @@ The script runs protocol tests, JVM tests and lint, assembles a signed release, 
 The protocol baseline is commit `228db6c97`. Compare changes under `kernel/runtime/skydive/` first. The session and command modules and their host tests are shared verbatim. The Android adapter drops the Node CLI and accepts its device call from the embedded host. Keep the QuickJS host in `peer.mjs` aligned with the module imports. The pinned timing values live in `kernel/runtime/cua/cua-timing.json`.
 
 The foreground Android implementation lives in `kernel/service/src/dev/skydroid/skydive/`. The signaling and wire timing follow the prototype at `fed55c606`. Native WebRTC owns ICE, audio, video and the negotiated data channel. The encoder wrapper inserts STIME metadata. Only command and frame metadata cross the JS boundary. The app module owns setup and browser sign-in.
+
+## Prototype validation
+
+On a stock Pixel 10a running Android 17, the signed build completed ChatGPT sign-in, reached the stopwatch from a typed task, entered “Calculator” in launcher search and opened Clock from live voice. The microphone and media projection stopped when the session ended. The original spike remained installed and its separate Home button was sometimes visible. Use the Skydroid app icon to begin.
+
+One cold typed session took 1.26 seconds to connect and 2.39 seconds to produce its first encoded picture. A warm voice session took 0.68 and 0.74 seconds respectively. These are startup samples, not speech-to-action measurements. A more complex city-search task navigated to Weather instead of Clock. It stalled at a notification permission dialog and was stopped without granting permission. General editor compatibility and long-session reliability remain unverified.
+
+The tested prototype signing certificate has SHA-256 fingerprint
+`bf5430584f54e580650952a9a5a4607088b62db7576233024f5404924798f510`.
