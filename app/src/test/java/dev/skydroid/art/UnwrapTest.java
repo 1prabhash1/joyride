@@ -48,11 +48,8 @@ public class UnwrapTest {
         }
         motion.advance(30000, true);
         assertFalse(motion.needsFrames());
-        assertFalse(motion.leaving());
-        motion.depart();
-        assertTrue(motion.needsFrames());
-        motion.advance(SetupTokens.EXIT_MS, true);
         assertTrue(motion.done());
+        assertEquals(UnwrapMotion.READ, motion.introTime(), .001f);
     }
 
     @Test public void accessibleActivationAndReducedMotionReachTheSameGreeting() {
@@ -66,9 +63,6 @@ public class UnwrapTest {
         assertTrue(motion.done());
         assertEquals(0, frame.bag.radius, 0);
         assertEquals(270, frame.cursor.y, .01f);
-        motion.depart();
-        motion.advance(0, false);
-        assertTrue(motion.done());
         motion.rest();
         motion.sample(frame);
         assertEquals(270, frame.cursor.y, .01f);

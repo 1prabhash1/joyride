@@ -98,7 +98,7 @@ class SkydiveForeground : android.app.Service() {
             return end("Screen geometry changed")
         val next = runCatching { ax.target() }.getOrNull()
         if (target == next) return
-        controls?.reset()
+        controls?.targetChanged(next != null)
         target = next
         interruptInput()
     }

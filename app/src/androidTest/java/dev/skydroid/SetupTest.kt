@@ -6,12 +6,14 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.text.Spanned
 import android.text.style.CharacterStyle
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ListView
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -110,12 +112,15 @@ class SetupTest {
                 assertEquals(sentence.indexOf("really"), text.getSpanStart(glow))
                 assertEquals(sentence.length, text.getSpanEnd(glow))
                 a.button("Next").performClick()
+                // The sign-in page enters immediately instead of waiting for another GL animation.
+                assertTrue(a.button("Sign in with ChatGPT").isShown)
             }
             scenario.awaitText("I'm powered by ChatGPT")
             scenario.awaitText("While in use, Joyride shares microphone and screen input with ChatGPT.")
             scenario.awaitText("Sign in with ChatGPT")
             scenario.onActivity { a ->
-                assertEquals(1, a.controls().filterIsInstance<Button>().count())
+                val signIn = a.controls().filterIsInstance<SetupView>().single()
+                assertEquals(1, signIn.descendants().filterIsInstance<Button>().count { it.isShown })
                 a.controls().single { it.contentDescription == "Back" }.performClick()
                 assertTrue(a.button("Next").isShown)
             }
@@ -146,34 +151,30 @@ class SetupTest {
         }
     }
 
-    @Test fun longPressKeepsTypingAndTheDraftOffTheMainScreen() = withSetup(true, true, true) {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            fun dialog() = WindowInspector.getGlobalWindowViews().asSequence()
-                .drop(1).flatMap { it.descendants() }
-            fun openEditor() {
-                scenario.onActivity { a -> assertTrue(a.button("Start").performLongClick()) }
-                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-                scenario.onActivity {
-                    val option = dialog().filterIsInstance<TextView>().single { it.text == "Type a task" }
-                    val list = option.parent as android.widget.ListView
-                    list.performItemClick(option, list.getPositionForView(option), 0)
+    @Test fun bothShortcutsOpenTheSameMenuBelowMoreOptions() = withSetup(true, true, true) {
+        for (longPress in listOf(false, true)) {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { a ->
+                    val anchor = a.controls().single { it.contentDescription == "More options" }
+                    if (longPress) assertTrue(a.button("Start").performLongClick())
+                    else assertTrue(anchor.performClick())
                 }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            }
-            openEditor()
-            scenario.onActivity {
-                val input = dialog().filterIsInstance<EditText>().single()
-                assertEquals("What should Joy do?", input.hint.toString())
-                val submit = dialog().filterIsInstance<Button>().single { it.text == "Start" }
-                submit.performClick()
-                assertNotNull(input.error)
-                input.setText("Show the stopwatch")
-                dialog().filterIsInstance<Button>().single { it.text == "Cancel" }.performClick()
-            }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            openEditor()
-            scenario.onActivity {
-                assertEquals("Show the stopwatch", dialog().filterIsInstance<EditText>().single().text.toString())
+                scenario.onActivity { a ->
+                    val list = WindowInspector.getGlobalWindowViews().asSequence()
+                        .flatMap { it.descendants() }.filterIsInstance<ListView>().single { it.isShown }
+                    val labels = (0 until list.count).map { (list.getItemAtPosition(it) as MenuItem).title }
+                    assertEquals(listOf("Add Widget to Home", "Replay setup", "Sign out"), labels)
+                    val anchor = a.controls().single { it.contentDescription == "More options" }
+                    val buttonPosition = IntArray(2).also(anchor::getLocationOnScreen)
+                    val menuPosition = IntArray(2).also(list::getLocationOnScreen)
+                    val gap = menuPosition[1] - buttonPosition[1] - anchor.height
+                    assertTrue("Gap below the options button was $gap px", gap in 0..a.dp(16))
+                    val replay = labels.indexOf("Replay setup")
+                    assertTrue(list.performItemClick(list.getChildAt(replay), replay, list.getItemIdAtPosition(replay)))
+                    assertFalse("The popup should close immediately", list.isAttachedToWindow)
+                }
+                scenario.onActivity { a -> assertTrue(a.controls().any { it is WelcomeView }) }
             }
         }
     }

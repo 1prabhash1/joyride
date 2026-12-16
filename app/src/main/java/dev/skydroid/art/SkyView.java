@@ -96,11 +96,6 @@ final class SkyView extends KineticView {
         requestRender();
     }
 
-    void depart() {
-        synchronized (motion) { motion.depart(); }
-        restart(true);
-    }
-
     void advanceIntro() {
         synchronized (motion) { motion.advanceIntro(); }
     }
@@ -109,7 +104,7 @@ final class SkyView extends KineticView {
         settle();
         performHapticFeedback(HapticFeedbackConstants.CONFIRM);
         listener.progress(motion);
-        restart(false);
+        restart();
     }
 
     @Override boolean grab(float x, float y) {
