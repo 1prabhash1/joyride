@@ -6,6 +6,8 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.PowerManager
 import android.text.InputType
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.*
 import android.view.inputmethod.EditorInfo
 import dev.skydroid.MainActivity
@@ -20,6 +22,7 @@ class SkydiveWindows : AccessibilityService() {
         MainActivity.update()
     }
     override fun onUnbind(intent: Intent): Boolean {
+        dismissEndAlert()
         binding = null
         instance = null
         SkydiveForeground.active?.end()
@@ -31,6 +34,21 @@ class SkydiveWindows : AccessibilityService() {
         val active = SkydiveForeground.active ?: return
         if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) active.interruptInput()
         active.observe()
+    }
+
+    // The non-interactive pill outlives the foreground session.
+    private var endAlert: View? = null
+
+    internal fun dismissEndAlert() {
+        val banner = endAlert ?: return
+        endAlert = null
+        if (banner.parent != null) getSystemService(WindowManager::class.java)?.removeViewImmediate(banner)
+    }
+
+    internal fun keepEndPill(pill: View, durationMs: Long) {
+        dismissEndAlert()
+        endAlert = pill
+        pill.postDelayed({ if (endAlert === pill) dismissEndAlert() }, durationMs)
     }
 
     // Some editors offer an Android input connection without exposing a view tree.
