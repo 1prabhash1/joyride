@@ -29,6 +29,7 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         setFitInsetsTypes(0)
         layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
+    private val indicatorColor = ax.getColor(R.color.joyride_blue)
     private val meter = object : View(ax) {
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val d = resources.displayMetrics.density
@@ -60,40 +61,33 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
             canvas.translate(0f, height / 2f)
             canvas.scale(d, d)
             if (active) {
-                pen.color = 0xffffd644.toInt()
+                pen.color = indicatorColor
                 pen.strokeWidth = 2.5f
                 for (i in bars.indices) {
-                    val x = 2f + 4.2f * i
+                    val x = 1.6f + 4.2f * i
                     val h = .6f + 7.8f * bars[i]
                     canvas.drawLine(x, -h, x, h, pen)
                 }
             }
+            // Center the divider in the gap between the 20 dp indicator and the 10 dp stop icon.
+            pen.color = 0x55ffffff
+            canvas.drawRoundRect(29.5f, -7f, 30.5f, 7f, .5f, .5f, pen)
             pen.color = 0xffff5a60.toInt()
-            canvas.drawRoundRect(32f, -5f, 42f, 5f, 2.3f, 2.3f, pen)
+            canvas.drawRoundRect(40f, -5f, 50f, 5f, 2.3f, 2.3f, pen)
         }
     }
     private val connecting = ProgressBar(ax, null, android.R.attr.progressBarStyleSmall).apply {
-        indeterminateTintList = ColorStateList.valueOf(0xffffd644.toInt())
+        indeterminateTintList = ColorStateList.valueOf(indicatorColor)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val button = LinearLayout(ax).apply {
-        gravity = Gravity.CENTER_VERTICAL
+    private val button = FrameLayout(ax).apply {
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         background = InsetDrawable(shape(0xff15151a.toInt()).apply {
             setStroke(dp(1), 0x55ffffff)
         }, 0, dp(6), 0, dp(6))
-        setPadding(dp(14), dp(6), dp(15), dp(6))
-        addView(FrameLayout(ax).apply {
-            addView(meter, MATCH_PARENT, MATCH_PARENT)
-            addView(connecting, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER_VERTICAL or Gravity.START))
-        }, dp(48), dp(22))
-        addView(TextView(ax).apply {
-            setText(R.string.stop)
-            textSize = 14f
-            includeFontPadding = false
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.WHITE)
-            isSingleLine = true
-        })
+        setPadding(dp(14), dp(6), dp(14), dp(6))
+        addView(meter, FrameLayout.LayoutParams(dp(50), dp(22), Gravity.CENTER))
+        addView(connecting, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER_VERTICAL or Gravity.START))
         contentDescription = ax.getString(R.string.stop)
         stateDescription = ax.getString(R.string.connecting)
         filterTouchesWhenObscured = true
