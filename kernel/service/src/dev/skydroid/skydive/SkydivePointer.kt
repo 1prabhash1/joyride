@@ -2,11 +2,14 @@ package dev.skydroid.skydive
 
 import android.content.Context
 import android.graphics.*
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.skydroid.R
+import kotlin.math.roundToInt
 
 /** The cursor tip, pulse and injected touch all share the same screen coordinate.
  * Only the images move. Gesture delivery never waits for an animation. */
@@ -17,6 +20,8 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     // A visual position only. Input authorization and gesture coordinates belong to the current window.
     private var destination: PointF? = null
     private var available = false
+    private var greeting: SkydiveAnnouncement? = null
+    private var greetingPending = false
     // The rounded tip of the rendered cursor is at (4, 4) inside its 44 dp box.
     private val cursor = ImageView(context).apply {
         setImageResource(R.drawable.cursor)
@@ -37,11 +42,28 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     }
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        // Touch coordinates and the parked cursor are measured from the left edge.
+        layoutDirection = LAYOUT_DIRECTION_LTR
         addView(pulse, (62*d).toInt(), (62*d).toInt())
         addView(cursor, (44*d).toInt(), (44*d).toInt())
         cursor.pivotX = 4 * d
         cursor.pivotY = 4 * d
         targetChanged(false)
+    }
+
+    fun greet(durationMs: Long) {
+        if (greeting != null) return
+        greeting = SkydiveAnnouncement(context, durationMs, besideCursor = true)
+        addView(greeting, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            leftMargin = (12*d).roundToInt()
+        })
+        greetingPending = true
+        showIfReady()
+    }
+
+    fun dismissGreeting() {
+        greetingPending = false
+        greeting?.dismiss()
     }
 
     fun targetChanged(available: Boolean) {
@@ -51,6 +73,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         if (available) {
             showIfReady()
         } else {
+            greeting?.dismiss()
             cursor.animate().cancel()
             cursor.alpha = 0f
         }
@@ -61,15 +84,42 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         showIfReady()
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val bubble = greeting ?: return
+        if (bubble.visibility == VISIBLE) {
+            // Align the middle of the bubble with Joy's eyes, including wrapped text.
+            val top = (cursor.y + 17*d - bubble.height / 2f).roundToInt()
+            bubble.offsetTopAndBottom(top - bubble.top)
+        }
+    }
+
     private fun showIfReady() {
-        if (!available || cursor.alpha != 0f || width == 0 || height == 0) return
+        if (!available || width == 0 || height == 0) return
         // Park clear of the Stop control and the center of the screen until the first move.
-        val last = destination
-        point(last?.x ?: width * .78f, last?.y ?: height * .20f)
+        if (cursor.alpha == 0f) {
+            val last = destination
+            move(last?.x ?: width * .78f, last?.y ?: height * .20f, false, 0)
+        }
+        if (!greetingPending) return
+        // onSizeChanged runs after measuring the children. Change the text outside that layout.
+        if (isInLayout) {
+            post { showIfReady() }
+            return
+        }
+        val bubble = greeting ?: return
+        val params = bubble.layoutParams as LayoutParams
+        params.rightMargin = (width - cursor.x + 8*d).roundToInt()
+        greetingPending = !bubble.show(context.getString(R.string.voice_greeting))
     }
 
     fun point(x: Float, y: Float, press: Boolean = false, travelMs: Long = 100) {
         if (!available) return
+        dismissGreeting()
+        move(x, y, press, travelMs)
+    }
+
+    private fun move(x: Float, y: Float, press: Boolean, travelMs: Long) {
         val moved = destination?.equals(x, y) != true
         if (moved) destination = PointF(x, y)
         if (width == 0 || height == 0) return

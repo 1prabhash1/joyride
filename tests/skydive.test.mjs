@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import timing from '../kernel/runtime/skydive/timing.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {openSkydive} from '../kernel/runtime/skydive/android.mjs';
+import {desktopInk} from '../kernel/runtime/skydive/commands.mjs';
 
 const frame = frame_id => ({frame_id, width:540, height:1212, mimeType:'image/jpeg', data:'AQ=='});
 async function setup(overrides = {}, retainDisplay = false, onLabel) {
@@ -185,6 +186,13 @@ test('stopping during a gesture suppresses the rest of its batch without replay'
 const inkText = {type:'computer.ink',tool:'text1',points:['150,240'],color:'blue',size:28,text:'391'};
 const stroke = {type:'computer.ink',tool:'pen',points:['105,90','100,95','105,100'],color:'blue',size:4};
 const clearInk = {type:'computer.annotations.clear'};
+
+test('uncolored captions use white while explicit colors, sizes and pen defaults survive', () => {
+  const text = {...inkText, color:undefined, size:50};
+  assert.deepEqual(desktopInk(text, frame(1)), {xy:[150,240],color:'white',size:50,text:'391'});
+  assert.equal(desktopInk({...text,color:'red'}, frame(1)).color, 'red');
+  assert.equal(desktopInk({...stroke,color:undefined}, frame(1)).color, 'blue');
+});
 
 test('typed foreground drawing requires an offer and keeps marks and clear in order', async () => {
   for (const ink of [true,false]) {

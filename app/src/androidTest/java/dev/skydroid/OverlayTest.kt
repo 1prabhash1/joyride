@@ -3,6 +3,7 @@ package dev.skydroid.skydive
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -18,6 +19,46 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class OverlayTest {
+    @Test fun voiceGreetingWaitsForJoyAndDoesNotFollowTheFirstMove() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val parked = CountDownLatch(1)
+            lateinit var pointer: SkydivePointer
+            lateinit var greeting: SkydiveAnnouncement
+            scenario.onActivity { activity ->
+                pointer = SkydivePointer(activity)
+                activity.addContentView(pointer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                pointer.greet(6500)
+                greeting = pointer.getChildAt(2) as SkydiveAnnouncement
+                assertFalse(greeting.isShown)
+                greeting.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    if (greeting.isShown && greeting.width > greeting.paddingLeft + greeting.paddingRight)
+                        parked.countDown()
+                }
+                pointer.targetChanged(true)
+            }
+            assertTrue(parked.await(3, TimeUnit.SECONDS))
+            scenario.onActivity {
+                val cursor = pointer.getChildAt(1)
+                val text = greeting.getChildAt(0) as TextView
+                assertEquals("How can I help?", text.text.toString())
+                assertEquals(Color.WHITE, text.currentTextColor)
+                assertFalse(greeting.isClickable)
+                assertTrue(greeting.left > 0 && greeting.right < cursor.x)
+                assertTrue(greeting.top < cursor.y + cursor.height / 2 && greeting.bottom > cursor.y)
+                val radius = (greeting.background as SkydiveBubble).cornerRadius
+                if (text.lineCount == 1) assertEquals(greeting.height / 2f, radius, .01f)
+                else assertTrue(radius < greeting.height / 2f)
+                pointer.point(100f, 200f)
+                assertFalse(greeting.isShown)
+                pointer.targetChanged(false)
+                pointer.targetChanged(true)
+                pointer.greet(6500)
+                assertFalse(greeting.isShown)
+                assertEquals(3, pointer.childCount)
+            }
+        }
+    }
+
     @Test fun cursorPivotsOnTheTouchAndFlipsAtScreenEdges() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -131,6 +172,7 @@ class OverlayTest {
                 assertTrue(banner.width in 1..activity.window.decorView.width)
                 assertTrue(words.lineCount in 2..5)
                 assertTrue(words.text.startsWith("Tap Start"))
+                assertTrue((banner.background as SkydiveBubble).cornerRadius < banner.height / 2f)
                 assertFalse(banner.isFocusable)
                 assertFalse(banner.isClickable)
                 banner.dismiss()

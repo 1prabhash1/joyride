@@ -37,7 +37,7 @@ export function desktopInk(command, frame) {
       throw new InvalidCommand('Invalid ink point');
     xy.push(+pair[1], +pair[2]);
   }
-  const tint = typeof color === 'string' && /^(#[\da-f]{6}|[a-z]{1,16})$/i.test(color) ? color : 'blue';
+  const tint = typeof color === 'string' && /^(#[\da-f]{6}|[a-z]{1,16})$/i.test(color) ? color : (writing ? 'white' : 'blue');
   return {xy, color:tint, size:size ?? (writing ? 24 : 4), ...(writing && {text})};
 }
 
