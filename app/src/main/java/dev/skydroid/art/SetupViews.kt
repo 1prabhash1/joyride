@@ -12,6 +12,7 @@ import android.graphics.text.LineBreaker
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.method.LinkMovementMethod
 import android.text.style.CharacterStyle
 import android.view.Gravity
 import android.view.accessibility.AccessibilityNodeInfo
@@ -351,7 +352,10 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
                 minimumHeight = context.dp(48)
                 setOnClickListener { discord() }
             }, WRAP_CONTENT, WRAP_CONTENT)
-            addView(context.label("Made by Fun, Inc. · Not affiliated with OpenAI"))
+            addView(context.label(context.getText(R.string.home_credit)).apply {
+                setLinkTextColor(ink)
+                movementMethod = LinkMovementMethod.getInstance()
+            })
         }
         addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
     }

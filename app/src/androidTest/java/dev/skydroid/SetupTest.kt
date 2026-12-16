@@ -2,9 +2,12 @@ package dev.skydroid
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Rect
 import android.os.SystemClock
 import android.text.Spanned
+import android.text.method.LinkMovementMethod
 import android.text.style.CharacterStyle
 import android.view.MenuItem
 import android.view.View
@@ -92,7 +95,25 @@ class SetupTest {
             assertEquals(next, signIn.footer("Sign in with ChatGPT"))
             assertEquals(next, access.footer("Skip for now"))
             assertEquals(welcome.footer("Drag the blue dot to open the package").top,
-                home.footer("Made by Fun, Inc. · Not affiliated with OpenAI").top)
+                home.footer(context.getString(R.string.home_credit)).top)
+        }
+    }
+
+    @Test fun homeCreditLinksOnlyFunIncToItsProfile() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            var opened: Intent? = null
+            val host = object : ContextWrapper(context) {
+                override fun startActivity(intent: Intent) { opened = intent }
+            }
+            val credit = HomeView(host, {}, {}, {}).descendants().filterIsInstance<TextView>()
+                .single { it.text.toString() == "An experiment by fun.inc\nNot affiliated with OpenAI." }
+            val text = credit.text as Spanned
+            val link = credit.urls.single()
+            assertEquals("fun.inc", text.toString().substring(text.getSpanStart(link), text.getSpanEnd(link)))
+            assertTrue(credit.movementMethod is LinkMovementMethod)
+            link.onClick(credit)
+            assertEquals(Intent.ACTION_VIEW, opened?.action)
+            assertEquals("https://x.com/fundotinc", opened?.dataString)
         }
     }
 
