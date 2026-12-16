@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.skydroid.art
 
+import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.text.LineBreaker
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
 import android.view.Gravity
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.View
@@ -22,7 +27,13 @@ internal fun Context.dp(value: Int) = (resources.displayMetrics.density * value)
 private val ink = 0xffe6e6e6.toInt()
 private val muted = 0xffa1a1a6.toInt()
 
-private fun Context.label(words: String, size: Int = 15, color: Int = muted, weight: Int = 500) =
+// MainActivity already accounts for the system bars and display cutout.
+private fun View.setPagePadding(top: Int = 0) {
+    val side = context.dp(30)
+    setPadding(side, top, side, context.dp(24))
+}
+
+private fun Context.label(words: CharSequence, size: Int = 15, color: Int = muted, weight: Int = 500) =
     TextView(this).apply {
         text = words
         textSize = size.toFloat()
@@ -34,7 +45,7 @@ private fun Context.label(words: String, size: Int = 15, color: Int = muted, wei
         breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
     }
 
-private fun Context.title(words: String) = label(words, 24, ink).apply {
+private fun Context.title(words: CharSequence) = label(words, 24, ink).apply {
     letterSpacing = -.008f
     isAccessibilityHeading = true
     minimumHeight = lineHeight
@@ -54,6 +65,8 @@ private fun Context.pill(words: String, primary: Boolean = true, tap: () -> Unit
         isAllCaps = false
         textSize = 17f
         letterSpacing = 0f
+        includeFontPadding = false
+        gravity = Gravity.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, 600, false)
         minimumHeight = dp(60)
         setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -78,13 +91,36 @@ private fun Context.still() = ImageView(this).apply {
 /** Keep the pouch, floor and landing point fixed while Skye's introduction fades in. */
 internal class WelcomeView(context: Context, opened: Boolean, private val next: () -> Unit) :
     LinearLayout(context), SkyView.Listener {
-    private fun introLine(text: String) = context.title(text).apply {
+    private fun introLine(text: CharSequence) = context.title(text).apply {
         visibility = INVISIBLE
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
+    // The nOS “Take me home.” highlight breathes from the tear dot's blue toward white.
+    private val glow = object : CharacterStyle() {
+        var light = 1f
+
+        override fun updateDrawState(paint: TextPaint) {
+            val blue = SetupTokens.COLOR_TEAR_DOT
+            fun tint(channel: Int) = (channel + (255 - channel) * .38f * light).toInt()
+            paint.color = Color.rgb(tint(Color.red(blue)), tint(Color.green(blue)), tint(Color.blue(blue)))
+            val shadow = Color.argb((145 * light).toInt(), Color.red(blue), Color.green(blue), Color.blue(blue))
+            paint.setShadowLayer(.16f * paint.textSize, 0f, 0f, shadow)
+        }
+    }
     private val greeting = introLine("Hi, I'm Skye.")
-    private val description = introLine("You can ask me to do anything on your phone and I can do it... really, really fast.")
+    private val description = introLine(SpannableStringBuilder()
+        .append("You can ask me to do anything on your phone and I can do it ")
+        .append("really, really fast.", glow, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE))
+    private val pulse = ValueAnimator.ofFloat(1f, 0f).apply {
+        duration = 1600L
+        repeatMode = ValueAnimator.REVERSE
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener {
+            glow.light = it.animatedValue as Float
+            description.invalidate()
+        }
+    }
     private val copy = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(context.dp(20), 0, context.dp(20), 0)
@@ -95,7 +131,10 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         visibility = INVISIBLE
         addView(copy)
     }
-    private val hint = context.label("Drag the blue dot to open the package")
+    private val hint = context.label("Drag the blue dot to open the package").apply {
+        minimumHeight = context.dp(48)
+        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+    }
     private val action = context.pill("Next") { depart() }.apply { visibility = INVISIBLE }
     private val still = context.still()
     private var art: SkyView? = null
@@ -124,10 +163,9 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         orientation = VERTICAL
         addView(stage, LayoutParams(MATCH_PARENT, context.dp(180), 1f))
         val foot = FrameLayout(context)
-        val side = context.dp(30)
-        foot.setPadding(side, 0, side, context.dp(24))
-        foot.addView(hint, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
-        foot.addView(action, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        foot.setPagePadding()
+        foot.addView(hint, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        foot.addView(action, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         addView(foot, MATCH_PARENT, WRAP_CONTENT)
         stage.addView(words, MATCH_PARENT, MATCH_PARENT)
         if (context.supportsArt()) {
@@ -152,6 +190,15 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         if (leaving) finish.run()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) startGlow() else pulse.cancel()
+    }
+
+    private fun startGlow() {
+        if (description.isShown && !pulse.isStarted && ValueAnimator.areAnimatorsEnabled()) pulse.start()
+    }
+
     override fun progress(motion: UnwrapMotion) {
         if (!unwrapped) {
             unwrapped = true
@@ -173,6 +220,7 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
         words.visibility = VISIBLE
         fade(greeting, UnwrapMotion.HI)
         fade(description, UnwrapMotion.DESCRIPTION)
+        startGlow()
         fade(action, UnwrapMotion.BUTTON)
         ready = ms >= UnwrapMotion.BUTTON
     }
@@ -186,6 +234,7 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
     }
 
     override fun onDetachedFromWindow() {
+        pulse.cancel()
         removeCallbacks(finish)
         super.onDetachedFromWindow()
     }
@@ -220,8 +269,7 @@ internal class SetupView(
 
     init {
         orientation = VERTICAL
-        val side = context.dp(30)
-        setPadding(side, context.dp(4), side, context.dp(12))
+        setPagePadding(top = context.dp(4))
         addView(ImageButton(context).apply {
             setImageResource(R.drawable.back)
             contentDescription = "Back"
@@ -301,14 +349,14 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
         footer.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(context.dp(16), 0, context.dp(16), context.dp(24))
-            addView(context.label("Join our Discord", 15, ink, 600).apply {
+            setPagePadding()
+            addView(context.label("Join our Discord", color = ink, weight = 600).apply {
                 setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.external, 0)
                 compoundDrawablePadding = context.dp(4)
                 minimumHeight = context.dp(48)
                 setOnClickListener { discord() }
             }, WRAP_CONTENT, WRAP_CONTENT)
-            addView(context.label("Made by nOS · Not affiliated with OpenAI", 13))
+            addView(context.label("Made by nOS · Not affiliated with OpenAI"))
         }
         addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
     }

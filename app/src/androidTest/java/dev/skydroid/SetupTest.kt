@@ -2,7 +2,10 @@ package dev.skydroid
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.graphics.Rect
 import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.CharacterStyle
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -12,6 +15,10 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.skydroid.art.HomeView
+import dev.skydroid.art.SetupView
+import dev.skydroid.art.WelcomeView
+import dev.skydroid.art.dp
 import dev.skydroid.skydive.SkydiveWindows
 import org.junit.Assert.*
 import org.junit.Assume.assumeFalse
@@ -51,11 +58,37 @@ class SetupTest {
         val deadline = SystemClock.uptimeMillis() + 4000
         while (SystemClock.uptimeMillis() < deadline) {
             var found = false
-            onActivity { a -> found = a.controls().filterIsInstance<TextView>().any { it.text == text } }
+            onActivity { a -> found = a.controls().filterIsInstance<TextView>().any { it.text.toString() == text } }
             if (found) return
             SystemClock.sleep(40)
         }
         fail("Never saw $text")
+    }
+
+    @Test fun bottomButtonsAndCaptionBaselinesMatchAcrossPages() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val width = context.dp(412)
+            val height = context.dp(860)
+            fun ViewGroup.footer(label: String): Rect {
+                measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                layout(0, 0, width, height)
+                val view = descendants().filterIsInstance<TextView>().single { it.text.toString() == label }
+                val lastBaseline = view.baseline + view.layout.getLineBaseline(view.lineCount - 1) -
+                    view.layout.getLineBaseline(0)
+                return Rect(0, lastBaseline, view.width, view.height).also { offsetDescendantRectToMyCoords(view, it) }
+            }
+            val welcome = WelcomeView(context, false) {}
+            val signIn = SetupView(context, false, {}, {}, {}).apply { show("ChatGPT", "", "Sign in with ChatGPT") }
+            val access = SetupView(context, true, {}, {}, {}).apply { show("Apps", "", "Enable app access", true) }
+            val home = HomeView(context, {}, {}, {})
+            val next = welcome.footer("Next")
+            assertEquals(height - context.dp(24), next.bottom)
+            assertEquals(next, signIn.footer("Sign in with ChatGPT"))
+            assertEquals(next, access.footer("Skip for now"))
+            assertEquals(welcome.footer("Drag the blue dot to open the package").top,
+                home.footer("Made by nOS · Not affiliated with OpenAI").top)
+        }
     }
 
     @Test fun openingThePackageSurvivesRecreationAndRequiresSignIn() = withSetup(false, false) {
@@ -66,8 +99,15 @@ class SetupTest {
             }
             scenario.recreate()
             scenario.awaitText("Hi, I'm Skye.")
-            scenario.awaitText("You can ask me to do anything on your phone and I can do it... really, really fast.")
-            scenario.onActivity { it.button("Next").performClick() }
+            val sentence = "You can ask me to do anything on your phone and I can do it really, really fast."
+            scenario.awaitText(sentence)
+            scenario.onActivity { a ->
+                val text = a.controls().filterIsInstance<TextView>().single { it.text.toString() == sentence }.text as Spanned
+                val glow = text.getSpans(0, text.length, CharacterStyle::class.java).single()
+                assertEquals(sentence.indexOf("really"), text.getSpanStart(glow))
+                assertEquals(sentence.length, text.getSpanEnd(glow))
+                a.button("Next").performClick()
+            }
             scenario.awaitText("I'm powered by ChatGPT")
             scenario.awaitText("While in use, SkyDroid shares microphone and screen input with ChatGPT.")
             scenario.awaitText("Sign in with ChatGPT")
