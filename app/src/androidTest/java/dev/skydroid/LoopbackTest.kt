@@ -90,7 +90,7 @@ class LoopbackTest {
                 calls.post("start", JSONObject().put("id","demo").put("task","type").put("ink",true))
                 Description().also { a.setRemoteDescription(it, b.localDescription) }.await()
                 opened.await()
-                Log.i("Skydroid", "Test channel open")
+                Log.i("Joyride", "Test channel open")
                 server.text("""{"type":"session.created","session":{"id":"demo"}}""")
                 client.text(sent.receive())
                 val request = JSONObject(messages.receive())
@@ -98,7 +98,7 @@ class LoopbackTest {
                 server.text(JSONObject().put("type","input.accepted").put("delivery","inference_transport")
                     .put("client_event_id",request.getString("event_id")).toString())
                 ready.await()
-                Log.i("Skydroid", "Test typed handshake complete")
+                Log.i("Joyride", "Test typed handshake complete")
                 source.capturerObserver.onCapturerStarted(true)
                 val frames = launch {
                     while (isActive && !decoded.isCompleted) {
@@ -109,7 +109,7 @@ class LoopbackTest {
                     }
                 }
                 val time = stamp.await()
-                Log.i("Skydroid", "Test encoded picture")
+                Log.i("Joyride", "Test encoded picture")
                 decoded.await()
                 frames.cancelAndJoin()
                 val first = SystemClock.elapsedRealtime()
@@ -125,7 +125,7 @@ class LoopbackTest {
                 client.text(sent.receive())
                 val result = JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0)
                 assertEquals("succeeded", result.getString("status"))
-                Log.i("Skydroid", "Test first decode ${first-started} ms, command round trip ${SystemClock.elapsedRealtime()-first} ms")
+                Log.i("Joyride", "Test first decode ${first-started} ms, command round trip ${SystemClock.elapsedRealtime()-first} ms")
                 server.text(command.replace("\"1\"","\"2\"").replace("seq\":1", "seq\":2"))
                 client.text(sent.receive())
                 assertEquals("skipped", JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0).getString("status"))

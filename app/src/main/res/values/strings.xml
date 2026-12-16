@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name" translatable="false">Joyride</string>
+    <string name="controls_name">Joyride Controls</string>
+    <string name="widget_name">Start Joyride</string>
+    <string name="widget_description">Start a voice session with Joy.</string>
+    <string name="add_widget">Add Home screen widget</string>
+    <string name="manual_widget">Touch and hold an empty spot on your Home screen, then choose Widgets → Joyride → Start Joyride.</string>
+    <string name="stop">Stop</string>
+    <string name="connecting">Connecting</string>
+    <string name="listening">Listening</string>
+    <string name="working">Working</string>
+    <string name="clear_marks">Clear annotations</string>
+    <string name="access">During a session, Joyride reads the focused window, taps, swipes and edits text on your behalf. Screen sharing starts separately. Tap Stop to end control.</string>
+    <string name="meet_joy">Open the foil pouch to meet Joy</string>
+    <string name="greeting">"Hi, I'm Joy."</string>
+    <string name="sharing_notice">While in use, Joyride shares microphone and screen input with ChatGPT.</string>
+    <string name="enable_controls">Turn on %1$s to let Joy use any apps you have installed.</string>
+    <string name="task_hint">What should Joy do?</string>
+    <string name="start_voice">Start Joyride with voice</string>
+    <string name="stop_session">Stop Joyride</string>
+    <string name="session_active">Joyride is active</string>
+    <string name="signed_in">Signed in. Close this tab and return to Joyride.</string>
+</resources>

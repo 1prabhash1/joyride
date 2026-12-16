@@ -128,7 +128,7 @@ final class SkydiveSignaling implements AutoCloseable {
             request.setRequestMethod("POST");
             request.setDoOutput(true);
             request.setFixedLengthStreamingMode(body.length);
-            request.setRequestProperty("User-Agent", "Skydroid-Android/1");
+            request.setRequestProperty("User-Agent", "Joyride-Android/1");
             request.setRequestProperty("Content-Type", "application/json");
             request.setRequestProperty("Authorization", "Bearer " + credential);
             remaining(deadline);

@@ -63,9 +63,9 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     @Volatile private var closed = false
     @Volatile private var live = false
     private val calls = SkydiveCalls(owner, ::send, ::activate, { fail ->
-        finish(if (fail) "Session declined or interrupted" else "Session finished")
+        finish(if (fail) "Session declined or interrupted" else null)
     }, owner::dispatch)
-    private fun finish(reason: String) { main.post { if (!closed) owner.end(reason) } }
+    private fun finish(reason: String?) { main.post { if (!closed) owner.end(reason) } }
     private fun send(text: String) {
         if (closed) return
         scope.launch {
@@ -188,7 +188,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             } catch (e: SkydiveSignaling.Status) {
                 finish("Skydive HTTP ${e.code} ${e.category}")
             } catch (e: Exception) {
-                Log.w("Skydroid", "$stage failed: " + e.javaClass.simpleName)
+                Log.w("Joyride", "$stage failed: " + e.javaClass.simpleName)
                 finish("$stage failed")
             }
         }
