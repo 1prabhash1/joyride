@@ -7,7 +7,7 @@
     <string name="sign_out">Sign out</string>
     <string name="widget_name">Start Joyride</string>
     <string name="widget_description">Start a voice session with Joy.</string>
-    <string name="add_widget">Add Home screen widget</string>
+    <string name="add_widget">Add Widget to Home</string>
     <string name="manual_widget">Touch and hold an empty spot on your Home screen, then choose Widgets → Joyride → Start Joyride.</string>
     <string name="stop">Stop</string>
     <string name="connecting">Connecting</string>

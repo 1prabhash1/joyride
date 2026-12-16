@@ -1,10 +1,4 @@
 <resources>
-    <style name="HomeMenu" parent="android:style/Widget.Material.PopupMenu">
-        <item name="android:popupBackground">@drawable/menu_panel</item>
-        <item name="android:popupElevation">10dp</item>
-        <item name="android:overlapAnchor">false</item>
-        <item name="android:dropDownVerticalOffset">2dp</item>
-    </style>
     <style name="OptionsDialog" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_panel</item>
         <item name="android:colorAccent">#67B3FF</item>

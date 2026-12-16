@@ -14,7 +14,7 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 
 Tap **Start** for voice. Tap **•••** in the top right or hold **Start** to add the widget or sign out. Debug builds also include **Replay setup** in this menu.
 
-To start from your home screen, tap **•••**, choose **[Add Home screen widget](docs/widget.png)** and confirm placement. On supported launchers, Joyride also offers this shortcut once after your first session if you haven’t added the widget. You can also find **Joyride → Start Joyride** (1×1) in the widget picker. The widget uses the same microphone and screen-sharing prompts as **Start**.
+To start from your home screen, tap **•••**, choose **[Add Widget to Home](docs/widget.png)** and confirm placement. On supported launchers, Joyride also offers this shortcut once after your first session if you haven’t added the widget. You can also find **Joyride → Start Joyride** (1×1) in the widget picker. The widget uses the same microphone and screen-sharing prompts as **Start**.
 
 Joyride streams your screen and optional microphone audio to ChatGPT over WebRTC. Android Accessibility lets it tap, swipe, type, and draw over apps. Access stays enabled until you turn it off in Settings.
 
