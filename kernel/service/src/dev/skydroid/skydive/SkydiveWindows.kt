@@ -38,7 +38,7 @@ class SkydiveWindows : AccessibilityService() {
         if (focused.type != AccessibilityWindowInfo.TYPE_APPLICATION || focused.displayId != 0) return null
         val root = focused.root ?: return null
         val pkg = root.packageName?.toString() ?: return null
-        if (pkg == packageName || pkg == packageManager.permissionControllerPackageName ||
+        if (pkg == packageName || pkg == "com.android.permissioncontroller" ||
             pkg in setOf("com.android.systemui", "com.android.settings", "com.google.android.packageinstaller",
                 "com.android.packageinstaller", "com.google.android.permissioncontroller")) return null
         val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
