@@ -23,6 +23,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     private var available = false
     private var greeting: SkydiveAnnouncement? = null
     private var greetingPending = false
+    private var connecting = false
     // The rounded tip of the rendered cursor is at (4, 4) inside its 44 dp box.
     private val cursor = ImageView(context).apply {
         setImageResource(R.drawable.cursor)
@@ -60,7 +61,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         targetChanged(false)
     }
 
-    fun greet(durationMs: Long) {
+    private fun prepareBubble(durationMs: Long) {
         if (greeting != null) return
         greeting = SkydiveAnnouncement(context, durationMs, besideCursor = true).apply {
             // Keep the moving tip in front. A separate alpha layer would clip the soft shadow.
@@ -70,8 +71,27 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         addView(greeting, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
             leftMargin = (12*d).roundToInt()
         })
+    }
+
+    fun connecting(durationMs: Long) {
+        prepareBubble(durationMs)
+        connecting = true
         greetingPending = true
         showIfReady()
+    }
+
+    fun greet(durationMs: Long) {
+        if (greeting != null && !connecting) return
+        prepareBubble(durationMs)
+        connecting = false
+        greetingPending = true
+        if (!available) targetChanged(false) else showIfReady()
+    }
+
+    fun finishConnecting() {
+        connecting = false
+        dismissGreeting()
+        if (!available) targetChanged(false)
     }
 
     fun dismissGreeting() {
@@ -83,7 +103,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         this.available = available
         pulse.animate().cancel()
         pulse.alpha = 0f
-        if (available) {
+        if (available || connecting) {
             showIfReady()
         } else {
             greeting?.dismiss()
@@ -120,8 +140,8 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     }
 
     private fun showIfReady() {
-        if (!available || width == 0 || height == 0) return
-        // Park clear of the Stop control and the center of the screen until the first move.
+        if ((!available && !connecting) || width == 0 || height == 0) return
+        // Show connection status before Home is ready without enabling input.
         if (cursor.alpha == 0f) {
             val last = destination
             move(last?.x ?: width * .78f, last?.y ?: height * .20f, false, 0)
@@ -137,7 +157,8 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         }
         val params = bubble.layoutParams as LayoutParams
         params.rightMargin = (width - cursor.x + 8*d).roundToInt()
-        greetingPending = !bubble.show(context.getString(R.string.voice_greeting))
+        val text = if (connecting) R.string.connecting else R.string.voice_greeting
+        greetingPending = !bubble.show(context.getString(text), persistent = connecting)
     }
 
     fun point(x: Float, y: Float, press: Boolean = false, travelMs: Long = 100) {

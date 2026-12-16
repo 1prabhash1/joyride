@@ -68,9 +68,9 @@ class SkydiveForeground : android.app.Service() {
         try {
             screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
             require(screen.width() < screen.height())
-            controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs")) { end() }
-            gesture = SkydiveGesture(ax, screen, controls!!)
-            MainActivity.update("Connecting…")
+            controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"))
+            gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
+            MainActivity.update(getString(R.string.connecting))
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
             val height = (540.0 * screen.height() / screen.width() / 2).toInt() * 2
             peer = SkydivePeer(this, task, projection, 540, height).also { it.start() }
@@ -88,10 +88,6 @@ class SkydiveForeground : android.app.Service() {
         MainActivity.update(getString(if (voice) R.string.listening else R.string.working))
         observe()
         Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
-    }
-
-    fun level(bands: DoubleArray) {
-        if (active === this) controls?.level(bands)
     }
 
     fun observe() {
@@ -131,7 +127,7 @@ class SkydiveForeground : android.app.Service() {
     fun dispatch(method: String, p: JSONObject, done: (Boolean) -> Unit) {
         if (active !== this) return done(false)
         if (method == "drag" && p.optString("phase") == "cancel") {
-            gesture?.cancel()
+            gesture?.cancel(p.optLong("gesture_id", -1))
             return done(true)
         }
         observe()
@@ -166,12 +162,13 @@ class SkydiveForeground : android.app.Service() {
         ax.clearBinding()
         generation = -1
         main.removeCallbacksAndMessages(null)
+        gesture?.cancel()
         unregisterReceiver(locked)
         peer?.close()
         val pillShown = try {
             timedOut && reason != null && controls?.showEndPill(reason) == true
         } catch (e: RuntimeException) {
-            Log.w("Joyride", "Could not update Stop pill", e)
+            Log.w("Joyride", "Could not show timeout message", e)
             false
         }
         if (!pillShown) controls?.close()

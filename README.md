@@ -17,7 +17,7 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 
 To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png).
 
-During a session, Joyride shares your screen and microphone audio with OpenAI. Tap **Stop** to end sharing.
+During a session, Joyride shares your screen and microphone audio with OpenAI. Return to Joyride and tap **Stop** to end sharing. Sessions end automatically after 10 minutes.
 
 ## Develop
 

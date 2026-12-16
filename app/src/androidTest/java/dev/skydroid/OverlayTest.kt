@@ -21,6 +21,54 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class OverlayTest {
+    @Test fun connectionBubblePrecedesTheFirstTargetAndChangesInPlace() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val shown = CountDownLatch(1)
+            lateinit var pointer: SkydivePointer
+            lateinit var bubble: SkydiveAnnouncement
+            scenario.onActivity { activity ->
+                pointer = SkydivePointer(activity)
+                pointer.connecting(6500)
+                bubble = pointer.getChildAt(2) as SkydiveAnnouncement
+                bubble.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    if (bubble.isShown && bubble.width > bubble.paddingLeft + bubble.paddingRight)
+                        shown.countDown()
+                }
+                activity.addContentView(pointer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }
+            assertTrue(shown.await(3, TimeUnit.SECONDS))
+            val frames = mutableListOf<Bitmap>()
+            val positions = mutableSetOf<List<Float>>()
+            repeat(8) {
+                scenario.onActivity {
+                    val words = bubble.getChildAt(0) as TextView
+                    val joy = pointer.getChildAt(1)
+                    positions.add(listOf(bubble.x, bubble.y, words.x, words.y, joy.x, joy.y,
+                        bubble.width.toFloat(), bubble.height.toFloat(), words.baseline.toFloat()))
+                    val frame = Bitmap.createBitmap(words.width, words.height, Bitmap.Config.ARGB_8888)
+                    words.draw(Canvas(frame))
+                    frames.add(frame)
+                }
+                Thread.sleep(145)
+            }
+            assertEquals(1, positions.size)
+            if (ValueAnimator.areAnimatorsEnabled()) assertTrue(frames.any { !it.sameAs(frames.first()) })
+            scenario.onActivity {
+                val words = bubble.getChildAt(0) as TextView
+                val prefix = words.layout.getPrimaryHorizontal("Connecting".length).toInt() - 1
+                val fixed = frames.map { Bitmap.createBitmap(it, 0, 0, prefix, it.height) }
+                assertTrue(fixed.all { it.sameAs(fixed.first()) })
+                assertEquals("Connecting...", words.text.toString())
+                pointer.targetChanged(false)
+                assertTrue(bubble.isShown)
+                pointer.targetChanged(true)
+                pointer.greet(6500)
+                assertTrue(bubble.isShown)
+                assertEquals("Let's ride!", words.text.toString())
+            }
+        }
+    }
+
     @Test fun bubblePaddingGrowsWithLargeTextAndKeepsTheOriginalMinimum() {
         val text = Paint().apply { typeface = SkydiveBubble.typeface }
         for ((size, side, height) in listOf(Triple(15, 12, 33), Triple(17, 12, 35), Triple(32, 23, 66))) {
@@ -81,7 +129,7 @@ class OverlayTest {
             driver.runOnMainSync {
                 val cursor = pointer.getChildAt(1)
                 val text = greeting.getChildAt(0) as TextView
-                assertEquals("How can I help?", text.text.toString())
+                assertEquals("Let's ride!", text.text.toString())
                 assertEquals(Color.WHITE, text.currentTextColor)
                 assertFalse(greeting.isClickable)
                 assertTrue(greeting.left > 0 && greeting.right < cursor.x)

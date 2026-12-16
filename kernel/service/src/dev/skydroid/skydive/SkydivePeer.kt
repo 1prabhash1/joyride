@@ -6,7 +6,6 @@ import android.os.*
 import android.util.Log
 import dev.skydroid.ChatLogin
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import org.webrtc.audio.JavaAudioDeviceModule
 import org.json.JSONObject
 import org.webrtc.*
@@ -55,7 +54,6 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     private var track: VideoTrack? = null
     private var audio: AudioSource? = null
     private var mic: AudioTrack? = null
-    private val samples = if (voice) Channel<JavaAudioDeviceModule.AudioSamples>(Channel.CONFLATED) else null
     private var texture: SurfaceTextureHelper? = null
     private var capture: ScreenCapturerAndroid? = null
     @Volatile private var channel: DataChannel? = null
@@ -94,26 +92,6 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
         }
     }
 
-    // WebRTC invokes this callback after sending the recorded buffer to its native engine.
-    // Keep at most the newest block and do the analysis off the audio thread.
-    private fun audioDevice(): JavaAudioDeviceModule? {
-        val input = samples ?: return null
-        scope.launch {
-            var spectrum: VoiceSpectrum? = null
-            for (block in input) {
-                if (closed) break
-                if (block.audioFormat != android.media.AudioFormat.ENCODING_PCM_16BIT ||
-                    block.channelCount != 1 || block.sampleRate !in 16000..96000) continue
-                if (spectrum?.rate != block.sampleRate) spectrum = VoiceSpectrum(block.sampleRate)
-                val bands = spectrum.add(block.data) ?: continue
-                main.post { if (!closed) owner.level(bands) }
-            }
-        }
-        return JavaAudioDeviceModule.builder(owner.applicationContext)
-            .setSamplesReadyCallback { if (live && !closed) input.trySend(it) }
-            .createAudioDeviceModule()
-    }
-
     fun start() {
         scope.launch {
             var stage = "WebRTC"
@@ -131,7 +109,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 check(encoder.supportedCodecs.isNotEmpty())
                 val builder = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
                     .setVideoDecoderFactory(HardwareVideoDecoderFactory(context))
-                val device = audioDevice()
+                val device = if (voice) JavaAudioDeviceModule.builder(owner.applicationContext).createAudioDeviceModule() else null
                 val f = try {
                     if (device != null) builder.setAudioDeviceModule(device)
                     builder.createPeerConnectionFactory()
@@ -225,7 +203,6 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     override fun close() {
         closed = true
         live = false
-        samples?.cancel()
         exchange?.close()
         calls.close()
         scope.launch {

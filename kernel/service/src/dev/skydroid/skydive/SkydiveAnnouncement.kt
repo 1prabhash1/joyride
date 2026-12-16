@@ -1,14 +1,22 @@
 package dev.skydroid.skydive
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
 import android.text.TextUtils
+import android.text.style.CharacterStyle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.animation.LinearInterpolator
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.ImageView
 import dev.skydroid.R
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 /** A transient message. Replacing the text starts a fresh reading interval. */
@@ -24,6 +32,36 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         includeFontPadding = false
     }
     private val bubble = SkydiveBubble(resources.displayMetrics.density, words.paint)
+    private var dots: ValueAnimator? = null
+
+    // Change only the paint of the existing glyphs. Their advances and baseline stay fixed.
+    private class Dot : CharacterStyle() {
+        var opacity = 255
+        override fun updateDrawState(paint: TextPaint) { paint.alpha = opacity }
+    }
+
+    private fun showConnecting(value: String) {
+        val text = SpannableString(value)
+        val marks = List(3) { i ->
+            val start = value.length - 3 + i
+            Dot().also { text.setSpan(it, start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        }
+        words.text = text
+        dots = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1050L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener { animation ->
+                marks.forEachIndexed { i, dot ->
+                    val phase = animation.animatedFraction - i * 0.18
+                    dot.opacity = (166 + 89 * cos(2 * PI * phase)).roundToInt()
+                }
+                words.invalidate()
+            }
+            start()
+        }
+    }
+
     private var fading = false
     private val expiry = Runnable { if (besideCursor) fadeOut() else dismiss() }
 
@@ -46,9 +84,13 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
         bubble.fit(words.lineCount, height)
     }
 
-    fun show(value: String): Boolean {
+    fun show(value: String, persistent: Boolean = false): Boolean {
         if (!isAttachedToWindow || value.isBlank() || value.length > 8192) return false
-        words.text = value.trim()
+        dots?.cancel()
+        dots = null
+        if (besideCursor && persistent && value.endsWith("...") && ValueAnimator.areAnimatorsEnabled()) {
+            showConnecting(value)
+        } else words.text = value.trim()
         removeCallbacks(expiry)
         if (visibility != VISIBLE) {
             visibility = VISIBLE
@@ -58,7 +100,7 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
                 animate().alpha(1f).translationY(0f).setDuration(140).start()
             }
         }
-        postDelayed(expiry, durationMs)
+        if (!persistent) postDelayed(expiry, durationMs)
         return true
     }
 
@@ -72,6 +114,8 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
     fun dismiss() {
         if (visibility != VISIBLE) return
         removeCallbacks(expiry)
+        dots?.cancel()
+        dots = null
         animate().cancel()
         visibility = INVISIBLE
         fading = false
