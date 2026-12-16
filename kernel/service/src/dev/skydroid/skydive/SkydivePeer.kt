@@ -178,7 +178,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
             try {
                 if (closed) return@launch
                 val capturer = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
-                    override fun onStop() = finish("Screen sharing ended")
+                    override fun onStop() = finish(null)
                 })
                 val helper = SurfaceTextureHelper.create("Skydive-screen", egl!!.eglBaseContext)
                 texture = helper
