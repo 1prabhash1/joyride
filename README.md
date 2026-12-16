@@ -4,9 +4,9 @@ An experimental port of OpenAI's Skydive to Android.
 
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
-<img src="docs/skydroid.gif" width="300" alt="A typed task asks Skydroid to open fun.inc in Chrome. It circles celeryman.fun in blue.">
+<img src="docs/skydroid.gif" width="300" alt="A typed task asks Skydroid to open fun.inc in Chrome. The cursor points to Robloquake and a blue circle appears around it.">
 
-Install the APK on an ARM64 phone running Android 14 or later. Sign in with ChatGPT and enable **Skydroid controls** in Accessibility. Tap **Start** and tell it what to do.
+Install the [latest APK](https://github.com/turtlesoupy/skydroid/releases/latest) on an ARM64 phone running Android 14 or later. Sign in with ChatGPT and enable **Skydroid controls** in Accessibility. Tap **Start** and tell it what to do.
 
 Skydroid streams your screen and optional microphone audio to ChatGPT over WebRTC. Android Accessibility lets it tap, swipe, type, and draw over apps. Access stays enabled until you turn it off in Settings.
 
