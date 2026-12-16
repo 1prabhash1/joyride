@@ -71,6 +71,7 @@ class SkydiveForeground : android.app.Service() {
             controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"))
             gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
             MainActivity.update(getString(R.string.connecting))
+            StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
             val height = (540.0 * screen.height() / screen.width() / 2).toInt() * 2
             peer = SkydivePeer(this, task, projection, 540, height).also { it.start() }
@@ -172,6 +173,7 @@ class SkydiveForeground : android.app.Service() {
             false
         }
         if (!pillShown) controls?.close()
+        StartWidget.refresh(this)
         if (reason == null && count > 0) StartWidget.sessionCompleted(this)
         MainActivity.update(reason.orEmpty())
         val message = reason ?: "Session ended"

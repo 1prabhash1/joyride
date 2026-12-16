@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.view.accessibility.*
 import android.view.inputmethod.EditorInfo
 import dev.skydroid.MainActivity
+import dev.skydroid.StartWidget
 
 class SkydiveWindows : AccessibilityService() {
     companion object {
@@ -19,6 +20,8 @@ class SkydiveWindows : AccessibilityService() {
     }
     override fun onServiceConnected() {
         instance = this
+        // Restore Joy if Android killed the previous process before the session could end.
+        StartWidget.refresh(this)
         MainActivity.update()
     }
     override fun onUnbind(intent: Intent): Boolean {
