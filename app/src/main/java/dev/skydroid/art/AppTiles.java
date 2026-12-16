@@ -4,6 +4,7 @@ package dev.skydroid.art;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -55,7 +56,7 @@ final class AppTiles {
                 paint.setStyle(Paint.Style.FILL);
                 canvas.drawCircle(65,35,3.4f,paint);
             }
-            case 1 -> {
+            case 1 -> { // Chrome
                 canvas.drawCircle(50,50,36,ink(RED));
                 canvas.drawArc(14,14,86,86,-30,120,true,ink(YELLOW));
                 canvas.drawArc(14,14,86,86,90,120,true,ink(GREEN));
@@ -64,13 +65,23 @@ final class AppTiles {
                 canvas.drawCircle(50,50,18,ink(WHITE));
                 canvas.drawCircle(50,50,15,ink(0xff1a73e8));
             }
-            case 2 -> {
-                polygon(GREEN,10,64,37,17,50,39,24,85);
-                polygon(YELLOW,37,17,63,17,90,64,64,64);
-                polygon(BLUE,10,64,90,64,77,85,23,85);
-                polygon(0xff188038,10,64,36,64,23,85);
-                polygon(0xff0066da,90,64,64,64,77,85);
-                polygon(RED,37,17,63,17,50,40);
+            case 2 -> { // Google Docs
+                Path page = new Path();
+                page.moveTo(28,13);
+                page.lineTo(57,13);
+                page.lineTo(78,34);
+                page.lineTo(78,81);
+                page.quadTo(78,87,72,87);
+                page.lineTo(28,87);
+                page.quadTo(22,87,22,81);
+                page.lineTo(22,19);
+                page.quadTo(22,13,28,13);
+                page.close();
+                canvas.drawPath(page,ink(BLUE));
+                polygon(0xff1967d2,57,13,78,34,57,34);
+                canvas.drawRect(34,45,66,49,ink(WHITE));
+                canvas.drawRect(34,55,66,59,paint);
+                canvas.drawRect(34,65,57,69,paint);
             }
             case 3 -> { // WhatsApp
                 canvas.drawCircle(50,49,35,ink(0xff20c968));
@@ -87,14 +98,14 @@ final class AppTiles {
                 phone.cubicTo(42,65,20,43,32,31);
                 canvas.drawPath(phone,ink(WHITE));
             }
-            case 4 -> {
+            case 4 -> { // Gmail
                 canvas.drawRoundRect(11,22,28,78,4,4,ink(BLUE));
                 canvas.drawRoundRect(72,22,89,78,4,4,ink(GREEN));
                 polygon(RED,11,27,23,23,50,43,77,23,89,27,89,36,50,65,11,36);
                 polygon(0xffc5221f,11,36,11,26,15,22,22,22,28,27,28,49);
                 polygon(YELLOW,72,49,72,27,78,22,85,22,89,26,89,36);
             }
-            case 5 -> {
+            case 5 -> { // Maps
                 Path pin = new Path();
                 pin.moveTo(50,89);
                 pin.cubicTo(48,89,43,76,39,71);
@@ -111,13 +122,21 @@ final class AppTiles {
                 polygon(RED,11,1,69,1,49,27,10,62);
                 polygon(0xff1a73e8,12,1,28,1,50,27,29,55,12,48);
             }
-            case 6 -> {
-                canvas.drawArc(14,32,50,68,180,180,true,ink(YELLOW));
-                canvas.drawArc(32,14,68,50,270,180,true,ink(RED));
-                canvas.drawArc(50,32,86,68,0,180,true,ink(BLUE));
-                canvas.drawArc(32,50,68,86,90,180,true,ink(GREEN));
+            case 6 -> { // Tinder
+                Path flame = new Path();
+                flame.moveTo(43,12);
+                flame.cubicTo(65,19,82,39,82,56);
+                flame.cubicTo(82,75,68,87,50,87);
+                flame.cubicTo(31,87,18,74,18,57);
+                flame.cubicTo(18,47,22,37,30,31);
+                flame.quadTo(30,39,34,44);
+                flame.cubicTo(44,37,46,23,43,12);
+                flame.close();
+                paint.setShader(new LinearGradient(31,83,71,23,0xfffd267a,0xffff7854,Shader.TileMode.CLAMP));
+                canvas.drawPath(flame,paint);
+                paint.setShader(null);
             }
-            case 7 -> {
+            case 7 -> { // YouTube
                 canvas.drawRoundRect(13,24,87,76,13,13,ink(0xffff0025));
                 polygon(WHITE,43,38,64,50,43,62);
             }
