@@ -34,6 +34,10 @@ class SkydiveForeground : android.app.Service() {
     private var w = 0
     private var h = 0
     private var count = 0
+    // Use the encoder clock. Main-thread delivery can batch several callbacks.
+    private var secondStart = 0L
+    private var inSecond = 0
+    private var peak = 0
     @Volatile var generation = -1L
         private set
     private val locked = object : BroadcastReceiver() {
@@ -97,7 +101,7 @@ class SkydiveForeground : android.app.Service() {
         peer?.interrupt()
     }
 
-    fun frame(epoch: Long, width: Int, height: Int): Boolean {
+    fun frame(epoch: Long, stamp: Long, width: Int, height: Int): Boolean {
         if (active !== this || epoch != generation || epoch < 0) return false
         if (count > 0 && (w != width || h != height)) {
             end("Video resolution changed")
@@ -105,6 +109,11 @@ class SkydiveForeground : android.app.Service() {
         }
         w = width
         h = height
+        if (stamp - secondStart >= 1000) {
+            secondStart = stamp
+            inSecond = 0
+        }
+        peak = maxOf(peak, ++inSecond)
         if (++count == 1) Log.i("Skydroid", "First picture ${w}x$h in ${SystemClock.elapsedRealtime()-start} ms")
         return true
     }
@@ -148,7 +157,7 @@ class SkydiveForeground : android.app.Service() {
         controls?.close()
         MainActivity.update(message)
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        Log.i("Skydroid", "$message · $count frames")
+        Log.i("Skydroid", "$message · $count usable frames · peak $peak in one second")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

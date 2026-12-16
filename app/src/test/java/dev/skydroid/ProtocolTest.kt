@@ -19,6 +19,18 @@ class ProtocolTest {
         assertEquals(3950123456L, time.int.toLong() and 0xffffffffL)
         assertEquals(789L, ((time.int.toLong() and 0xffffffffL) * 1000) shr 32)
     }
+    @Test fun reusedBufferExposesOnlyThisFrame() {
+        val storage = ByteBuffer.allocateDirect(4096)
+        val prefix = byteArrayOf(0, 0, 1, 101)
+        val large = ByteBuffer.wrap(prefix + ByteArray(1200) { 49 })
+        SkydiveFrames.timedSample(large, 1050, 18, storage)
+        val input = ByteBuffer.wrap(prefix + byteArrayOf(21, 7))
+        val fresh = SkydiveFrames.timedSample(input, 2000, 0)
+        val reused = SkydiveFrames.timedSample(input, 2000, 0, storage)
+        assertEquals(fresh, reused)
+        assertTrue(reused.isDirect)
+        assertEquals(fresh.remaining(), reused.capacity())
+    }
     @Test fun signaling() {
         val offer = SkydiveSignaling.offer("sdp")
         assertEquals("skydive", offer.getJSONObject("session").getString("type"))

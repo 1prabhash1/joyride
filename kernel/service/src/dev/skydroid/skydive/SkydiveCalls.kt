@@ -21,6 +21,7 @@ internal class SkydiveCalls(
     private val main = Handler(Looper.getMainLooper())
     private val alarms = mutableMapOf<Long, Runnable>()
     private var js: QuickJs? = null
+    private lateinit var pump: ByteArray
     private var current = ""
     @Volatile private var closed = false
 
@@ -60,6 +61,7 @@ internal class SkydiveCalls(
                         .joinToString("\n") { it.removePrefix("export ") }
                 }
                 engine.evaluate<Unit>("const timing = " + asset("cua/cua-timing.json") + ";\n" + code + "\nvoid 0;")
+                pump = engine.compile("pump()", "message.js")
             } catch (e: Exception) {
                 android.util.Log.e("Skydroid", "Protocol initialization failed " + e.javaClass.simpleName)
                 main.post { end(true) }
@@ -73,7 +75,7 @@ internal class SkydiveCalls(
             if (closed) return@launch
             if (type == "alarm") alarms.remove(id)
             current = JSONObject().put("type", type).put("value", value).put("id", id).toString()
-            try { js?.evaluate<Unit>("pump()") }
+            try { js?.evaluate<Unit>(pump) }
             catch (_: Exception) { main.post { end(true) } }
             finally { current = "" }
         }

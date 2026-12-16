@@ -26,12 +26,14 @@ class LoopbackTest {
         check(send(DataChannel.Buffer(ByteBuffer.wrap(value.toByteArray()), false)))
     }
 
-    @Test fun webRtcAndCommands() = runBlocking {
+    @Test fun webRtcAndCommands(): Unit = runBlocking {
         val started = SystemClock.elapsedRealtime()
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
         val egl = EglBase.create()
         val stamp = CompletableDeferred<Long>()
         val decoded = CompletableDeferred<Unit>()
+        val rates = InstrumentationRegistry.getArguments().getString("motion")?.split(",")?.map { it.toInt() }.orEmpty()
+        val probe = if (rates.isNotEmpty()) MotionProbe() else null
         val ready = CompletableDeferred<Unit>()
         val sent = Channel<String>(8)
         val calls = SkydiveCalls(context, { sent.trySend(it) }, { ready.complete(Unit) },
@@ -50,7 +52,7 @@ class LoopbackTest {
         val observer = PeerEvents()
         val receiver = object : PeerEvents() {
             override fun onTrack(transceiver: RtpTransceiver) {
-                (transceiver.receiver.track() as? VideoTrack)?.addSink { decoded.complete(Unit) }
+                (transceiver.receiver.track() as? VideoTrack)?.addSink { if (!decoded.complete(Unit)) probe?.received(it) }
             }
         }
         val config = PeerConnection.RTCConfiguration(emptyList()).apply {
@@ -64,7 +66,8 @@ class LoopbackTest {
         val track = factory.createVideoTrack("screen", source)
         a.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
             RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
-        a.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
+        val sender = a.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY)).sender
+        SkydiveVideo.configure(sender)
         val init = DataChannel.Init().apply { negotiated = true; id = 0 }
         val client = a.createDataChannel("", init)
         val server = b.createDataChannel("", init)
@@ -73,7 +76,7 @@ class LoopbackTest {
         client.listen(CompletableDeferred()) { calls.post("event", it) }
         server.listen(opened) { messages.trySend(it) }
         try {
-            withTimeout(15000) {
+            withTimeout(15000L + rates.size * 12000L) {
                 val offer = Description().also { a.createOffer(it, MediaConstraints()) }.await()!!
                 Description().also { a.setLocalDescription(it, offer) }.await()
                 observer.gathered.await()
@@ -117,6 +120,7 @@ class LoopbackTest {
                 server.text(command.replace("\"1\"","\"2\"").replace("seq\":1", "seq\":2"))
                 client.text(sent.receive())
                 assertEquals("skipped", JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0).getString("status"))
+                probe?.run(egl.eglBaseContext, a, source, rates)
             }
         } finally {
             calls.close()

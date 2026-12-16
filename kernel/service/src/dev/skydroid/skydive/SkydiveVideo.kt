@@ -2,12 +2,17 @@ package dev.skydroid.skydive
 
 import org.webrtc.*
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicReference
 
 /** STIME v3 user_data_unregistered SEI, inserted before the first coded slice.
  * The peer echoes this NTP millisecond to identify the picture it acted on. */
 internal object SkydiveFrames {
     private val header = "0528768bb58b6d65473fa68d5354494d4503".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-    fun timedSample(input: ByteBuffer, ms: Long, elapsedUs: Long): ByteBuffer {
+    // Start code, NAL header, escaped 42-byte payload and trailing bits.
+    const val HEADROOM = 72
+
+    fun timedSample(input: ByteBuffer, ms: Long, elapsedUs: Long,
+                    out: ByteBuffer = ByteBuffer.allocateDirect(input.remaining() + HEADROOM)): ByteBuffer {
         val sample = input.slice()
         val cut = (0 until sample.limit() - 3).firstOrNull { i ->
             sample.get(i).toInt() == 0 && sample.get(i+1).toInt() == 0 && sample.get(i+2).toInt() == 1 &&
@@ -17,7 +22,7 @@ internal object SkydiveFrames {
         val fraction = (((ms % 1000) shl 32) + 999) / 1000
         val payload = ByteBuffer.allocate(42).put(header).putInt((ms / 1000).toInt())
             .putInt(fraction.toInt()).putLong(elapsedUs).putLong(Long.MIN_VALUE).array()
-        val out = ByteBuffer.allocateDirect(sample.remaining() + 72)
+        out.clear()
         out.put(sample.duplicate().apply { limit(at) }).putInt(1).put(6)
         var zeros = 0
         for (b in payload) {
@@ -26,13 +31,28 @@ internal object SkydiveFrames {
             zeros = if (b.toInt() == 0) zeros + 1 else 0
         }
         out.put(0x80.toByte()).put(sample.apply { position(at) })
-        return out.apply { flip() }
+        // JNI sees the entire buffer capacity, so never expose a larger frame's tail.
+        out.flip()
+        return out.slice()
     }
 }
 
 internal class SkydiveVideo(context: EglBase.Context,
     val generation: () -> Long, val frame: (Long, Long, Int, Int) -> Unit,
     val failed: () -> Unit) : VideoEncoderFactory {
+    companion object {
+        const val MAX_FPS = 30
+
+        // Desktop commands use picture coordinates. On a slow connection
+        // WebRTC should shed frames before changing the screen geometry.
+        fun configure(sender: RtpSender) {
+            val params = sender.parameters
+            params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
+            params.encodings.forEach { it.maxBitrateBps = 1_500_000 }
+            if (!sender.setParameters(params)) android.util.Log.w("Skydroid", "Using WebRTC default rate control")
+        }
+    }
+
     private val factory = HardwareVideoEncoderFactory(context, false, false)
     private val start = System.nanoTime()
     private val ntp = System.currentTimeMillis() + 2_208_988_800_000L
@@ -41,6 +61,9 @@ internal class SkydiveVideo(context: EglBase.Context,
         if (codec.name != "H264") return null
         val encoder = factory.createEncoder(codec) ?: return null
         return object : VideoEncoder by encoder {
+            // Reuse one allocation only after WebRTC releases its last reference.
+            // Never block the codec if the previous frame is still in flight.
+            private val spare = AtomicReference<ByteBuffer>()
             private val inputs = java.util.concurrent.ConcurrentHashMap<Long, Long>()
             override fun encode(frame: VideoFrame, info: VideoEncoder.EncodeInfo): VideoCodecStatus {
                 if (inputs.size > 64) inputs.clear()
@@ -52,8 +75,11 @@ internal class SkydiveVideo(context: EglBase.Context,
                     try {
                         val elapsed = (System.nanoTime() - start) / 1000
                         val stamp = ntp + elapsed / 1000
-                        val data = SkydiveFrames.timedSample(image.buffer, stamp, elapsed)
-                        val timed = EncodedImage.builder().setBuffer(data, null)
+                        val needed = image.buffer.remaining() + SkydiveFrames.HEADROOM
+                        val storage = spare.getAndSet(null)?.takeIf { it.capacity() >= needed }
+                            ?: ByteBuffer.allocateDirect(needed)
+                        val data = SkydiveFrames.timedSample(image.buffer, stamp, elapsed, storage)
+                        val timed = EncodedImage.builder().setBuffer(data) { spare.compareAndSet(null, storage) }
                             .setEncodedWidth(image.encodedWidth).setEncodedHeight(image.encodedHeight)
                             .setCaptureTimeNs(image.captureTimeNs).setRotation(image.rotation)
                             .setFrameType(image.frameType).setQp(image.qp).createEncodedImage()

@@ -98,7 +98,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 val context = EglBase.create().also { egl = it }.eglBaseContext
                 val encoder = SkydiveVideo(context, { owner.generation }, { epoch, stamp, w, h ->
                     if (live && !closed) main.post {
-                        if (!closed && owner.frame(epoch, w, h)) calls.post("frame", JSONObject()
+                        if (!closed && owner.frame(epoch, stamp, w, h)) calls.post("frame", JSONObject()
                             .put("input_window", epoch).put("frame_id", stamp).put("input_video_capture_ntp_ms", stamp)
                             .put("width", w).put("height", h))
                     }
@@ -123,9 +123,10 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 } else peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
                     RtpTransceiver.RtpTransceiverInit(SEND_ONLY))
                 val source = f.createVideoSource(true).also { video = it }
-                source.adaptOutputFormat(width, height, 15)
+                source.adaptOutputFormat(width, height, SkydiveVideo.MAX_FPS)
                 track = f.createVideoTrack("screen", source)
-                peer.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(SEND_ONLY))
+                val sender = peer.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(SEND_ONLY)).sender
+                SkydiveVideo.configure(sender)
                 channel = peer.createDataChannel("", DataChannel.Init().apply { negotiated = true; id = 0 })
                 channel!!.registerObserver(listener)
                 stage = "Offer"
@@ -180,7 +181,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 })
                 capture = capturer
                 live = true
-                capturer.startCapture(width, height, 15)
+                capturer.startCapture(width, height, SkydiveVideo.MAX_FPS)
                 if (voice && !closed) {
                     pc!!.setAudioRecording(true)
                     mic!!.setEnabled(true)
