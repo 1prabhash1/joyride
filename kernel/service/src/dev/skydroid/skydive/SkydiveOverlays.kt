@@ -29,7 +29,7 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         setFitInsetsTypes(0)
         layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
-    private val indicatorColor = ax.getColor(R.color.joyride_blue)
+    private val indicatorColor = ax.getColor(R.color.session_indicator_blue)
     private val indicatorWidth = 20
     private val dividerGap = 15
     private val stopLeft = indicatorWidth + 2 * dividerGap
