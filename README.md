@@ -30,4 +30,4 @@ Run `./scripts/release.sh` to test, sign, and verify. Attach `skydroid.apk` and 
 
 ---
 
-[MIT License](LICENSE) · Made by [fun.inc](https://fun.inc). Not affiliated with OpenAI.
+[MIT License](LICENSE). Made by [fun.inc](https://fun.inc). Not affiliated with OpenAI.
