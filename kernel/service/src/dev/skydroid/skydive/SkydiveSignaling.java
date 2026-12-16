@@ -31,6 +31,10 @@ final class SkydiveSignaling implements AutoCloseable {
             this.category = category(code, detail);
         }
 
+        boolean accessDenied() {
+            return code == 403 || (code == 400 && "entitlement".equals(category));
+        }
+
         // Emit only local constants. A validation message can echo any
         // part of the request. Never forward it to RPC, logs or traces.
         private static String category(int code, InputStream detail) {
@@ -43,6 +47,14 @@ final class SkydiveSignaling implements AutoCloseable {
                 if (message.isBlank()) return "empty";
                 if (message.contains("<html")) return "html";
                 if (message.contains("platform") || message.contains("macos") || message.contains("android")) return "platform";
+                String words = message.replace('_', ' ').replace('-', ' ');
+                if (words.contains("entitlement") || words.contains("access denied")
+                        || words.contains("no access") || words.contains("not have access")
+                        || words.contains("n’t have access") || words.contains("n't have access")
+                        || words.contains("skydive access required") || words.contains("forbidden")
+                        || words.contains("not entitled") || words.contains("permission denied")
+                        || words.contains("skydive not enabled") || words.contains("skydive is not enabled"))
+                    return "entitlement";
                 if (message.contains("permission") || message.contains("access") || message.contains("unauthorized")
                         || message.contains("not allowed") || message.contains("unsupported client")
                         || message.contains("entitlement") || message.contains("forbidden")

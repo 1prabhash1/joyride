@@ -57,6 +57,21 @@ test('a startup error reports only known categories and cannot activate a sessio
   assert.deepEqual(calls, []);
 });
 
+test('only a startup access refusal triggers the account screen', async () => {
+  for (const [code, started, denied] of [
+    ['skydive_not_enabled', false, true], ['permission_denied', false, true],
+    ["You don't have access to Skydive", false, true],
+    ['access_denied', true, false], ['invalid_access_token', false, false],
+    ['quota_exceeded', false, false],
+  ]) {
+    const {client, receive} = setup();
+    client.answer({session,transport});
+    if (started) await receive(created);
+    await assert.rejects(receive({type:'error', error:{code}}),
+      e => (e.code === 'SKYDIVE_ACCESS') === denied);
+  }
+});
+
 test('errors after submission cannot imply that an instruction was never delivered', async () => {
   for (const active of [false, true]) {
     const {client, receive, accept} = setup();

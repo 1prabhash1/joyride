@@ -26,6 +26,19 @@ class LoopbackTest {
         check(send(DataChannel.Buffer(ByteBuffer.wrap(value.toByteArray()), false)))
     }
 
+    @Test fun accessRefusalCrossesTheEmbeddedBridge(): Unit = runBlocking {
+        val outcome = CompletableDeferred<SkydiveCalls.Outcome>()
+        val calls = SkydiveCalls(context, {}, { fail("Unexpected session") },
+            { outcome.complete(it) }) { _, _, _ -> fail("Unexpected input") }
+        try {
+            calls.post("start", JSONObject().put("id", "test").put("task", ""))
+            calls.post("event", """{"type":"error","error":{"code":"access_denied"}}""")
+            assertEquals(SkydiveCalls.Outcome.ACCESS_DENIED, withTimeout(5000) { outcome.await() })
+        } finally {
+            calls.close()
+        }
+    }
+
     @Test fun webRtcAndCommands(): Unit = runBlocking {
         val started = SystemClock.elapsedRealtime()
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())

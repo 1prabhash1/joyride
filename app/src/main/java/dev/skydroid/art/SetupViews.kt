@@ -6,6 +6,10 @@ import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.text.LineBreaker
@@ -288,10 +292,72 @@ internal class SetupView(
     }
 }
 
+/** Reuse the setup artwork and controls, with a small lock attached to Joy. */
+private class SkydiveAccessView(context: Context, switch: () -> Unit) :
+    LinearLayout(context) {
+    private val detail = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val action = context.pill(context.getString(R.string.switch_account), tap = switch)
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(context.dp(30), 0, context.dp(30), 0)
+        val side = context.dp(204)
+        addView(AccessArt(context), side, side)
+        addView(context.title(context.getString(R.string.skydive_access_title)), MATCH_PARENT, WRAP_CONTENT)
+        addView(detail, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(10) })
+        addView(action, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(24)
+            action.setPadding(context.dp(28), context.dp(12), context.dp(28), context.dp(12))
+        })
+    }
+
+    fun show(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?) {
+        detail.text = if (signing && !finishing) "Finish sign-in in your browser, then return here." else error
+        detail.visibility = if (detail.text.isEmpty()) GONE else VISIBLE
+        action.text = when {
+            finishing -> "Finishing sign-in…"
+            !signing -> context.getString(R.string.switch_account)
+            canResume -> "Continue sign-in"
+            else -> "Opening sign-in…"
+        }
+        action.isEnabled = !signing || canResume
+        action.alpha = if (action.isEnabled) 1f else .6f
+    }
+}
+
+private class AccessArt(context: Context) : View(context) {
+    private val joy = requireNotNull(context.getDrawable(R.drawable.cursor)).apply { setBounds(53, 61, 175, 183) }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = RadialGradient(120f, 120f, 120f, 0x663678ff, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+
+    override fun onDraw(canvas: Canvas) = with(canvas) {
+        save()
+        scale(this@AccessArt.width / 240f, this@AccessArt.height / 240f)
+        paint.style = Paint.Style.FILL
+        paint.shader = glow
+        drawCircle(120f, 120f, 120f, paint)
+        paint.shader = null
+        save()
+        rotate(-9f, 114f, 122f)
+        joy.draw(this)
+        restore()
+        paint.color = 0xff408bff.toInt()
+        drawCircle(159f, 153f, 25f, paint)
+        paint.color = Color.WHITE
+        drawRoundRect(149f, 150f, 169f, 165f, 4f, 4f, paint)
+        paint.strokeWidth = 3.6f
+        paint.style = Paint.Style.STROKE
+        drawRoundRect(153f, 141f, 165f, 158f, 6f, 6f, paint)
+        restore()
+    }
+}
+
 internal class HomeView(context: Context, start: () -> Unit, options: (View) -> Unit, discord: () -> Unit) :
     FrameLayout(context) {
     private val art = context.illustration(SkyView.Scene.HOME)
     private val control = FrameLayout(context)
+    private var access: SkydiveAccessView? = null
     private val footer = LinearLayout(context)
     private val status = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val menu = ImageButton(context).apply {
@@ -365,18 +431,42 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
     // Keep the button centered unless the footer or a multi-line error would overlap it.
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         super.onMeasure(widthSpec, heightSpec)
-        val required = control.measuredHeight + status.measuredHeight + footer.measuredHeight + context.dp(96)
+        val required = (access?.measuredHeight ?: control.measuredHeight) +
+            (if (access == null) status.measuredHeight else 0) + footer.measuredHeight + context.dp(96)
         if (measuredHeight < required) super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(required, MeasureSpec.EXACTLY))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        access?.let {
+            // Center the visible artwork and controls between the menu and footer.
+            // The top 52dp of Joy's illustration is just the glow.
+            val top = (menu.bottom + footer.top - it.height - context.dp(52)) / 2
+            it.offsetTopAndBottom(top - it.top)
+            return
+        }
         val room = footer.top - status.measuredHeight - context.dp(32)
         control.offsetTopAndBottom(minOf(0, room - control.bottom))
         status.offsetTopAndBottom(control.bottom + context.dp(16) - status.top)
     }
 
+    fun showAccessDenied(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?, switch: () -> Unit) {
+        control.visibility = GONE
+        status.visibility = GONE
+        menu.visibility = if (signing) INVISIBLE else VISIBLE
+        val panel = access ?: SkydiveAccessView(context, switch).also {
+            access = it
+            addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        }
+        panel.show(signing, finishing, canResume, error)
+    }
+
     fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null) {
+        access?.let {
+            removeView(it)
+            access = null
+            control.visibility = VISIBLE
+        }
         (art.getChildAt(0) as? SkyView)?.setLive(live)
         button.text = if (live) "Stop" else "Start"
         button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)

@@ -42,6 +42,8 @@ function serviceError(event, beforeCreation) {
   // Only a refusal before session.created guarantees that neither text
   // nor a frame could have reached the peer.
   if (beforeCreation && categories.includes('platform')) error.code = 'SKYDIVE_PLATFORM';
+  else if (beforeCreation && /\b(entitlement|forbidden|not entitled|access denied|permission denied|no access|not have access|(?:don|doesn) t have access|skydive access required|skydive (is )?not enabled)\b/.test(terms.join(' ')))
+    error.code = 'SKYDIVE_ACCESS';
   return error;
 }
 

@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var unwrapped = false
     private var awaitingLogin = false
     private var awaitingAccess = false
+    private var accessDenied = false
     private var widgetStart = false
     private var offerWidget = false
     private var pendingStart = false
@@ -63,7 +64,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         container = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         awaitingAccess = state?.getBoolean("awaitingAccess") == true
         pendingStart = state?.getBoolean("pendingStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
+        accessDenied = state?.getBoolean("accessDenied") == true
         widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
         val saved = state?.getString("page")?.let(Page::valueOf)
         show(when {
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
         out.putBoolean("unwrapped", (current as? WelcomeView)?.unwrapped ?: unwrapped)
         out.putBoolean("awaitingLogin", awaitingLogin)
         out.putBoolean("awaitingAccess", awaitingAccess)
+        out.putBoolean("accessDenied", accessDenied)
         out.putBoolean("widgetStart", widgetStart)
         out.putBoolean("pendingStart", pendingStart)
         out.putLong("controlsDeadline", controlsWait.deadline)
@@ -154,6 +156,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
+        if (page == Page.HOME && denialPending && !live) {
+            denialPending = false
+            accessDenied = true
+            widgetStart = false
+            pendingStart = false
+            controlsWait.deadline = 0L
+            awaitingLogin = false
+            signInError = null
+            offerWidget = false
+        }
         if (page == Page.SIGN_IN && awaitingLogin && login.signedIn) {
             awaitingLogin = false
             return show(Page.ACCESS)
@@ -181,6 +193,13 @@ class MainActivity : ComponentActivity() {
                     "Enable app access", canSkip = true)
             }
             is HomeView -> {
+                if (accessDenied && !live) {
+                    if (!awaitingLogin || signing || signInError != null) {
+                        return view.showAccessDenied(signing, finishingLogin, browserUrl != null, signInError, ::signIn)
+                    }
+                    awaitingLogin = false
+                    accessDenied = false
+                }
                 if (controlsWait.deadline != 0L && visible.value === this) {
                     main.removeCallbacks(reconnectTimeout)
                     when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
@@ -228,7 +247,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun signIn() {
-        if (login.signedIn) return show(Page.ACCESS)
+        val switching = page == Page.HOME && accessDenied
+        if (!switching && login.signedIn) return show(Page.ACCESS)
         awaitingLogin = true
         if (signing) {
             try {
@@ -241,11 +261,10 @@ class MainActivity : ComponentActivity() {
         signing = true
         signInError = null
         refresh()
-        val app = applicationContext
         val auth = login
         loginScope.launch {
             val failure = runCatching {
-                auth.login(openBrowser = { uri ->
+                auth.login(switching = switching, openBrowser = { uri ->
                     withContext(Dispatchers.Main) {
                         browserUrl = uri
                         awaitActivity().openSignIn(uri)
@@ -317,7 +336,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun options(anchor: View) {
-        if (live || pendingStart || popup != null) return
+        if (live || pendingStart || signing || popup != null) return
         val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
             addWidget()
@@ -331,6 +350,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {
+            accessDenied = false
+            awaitingLogin = false
             login.signOut()
             setup.edit().remove("finished").apply()
             message = ""
@@ -343,7 +364,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVoice() {
-        if (page != Page.HOME || live || pendingStart) return
+        if (page != Page.HOME || accessDenied || live || pendingStart) return
         offerWidget = false
         message = ""
         if (!login.signedIn) return show(Page.SIGN_IN)
@@ -439,6 +460,12 @@ class MainActivity : ComponentActivity() {
         private var browserUrl: Uri? = null
         private var signInError: String? = null
         private var message = ""
+        private var denialPending = false
+
+        internal fun skydiveDenied() {
+            denialPending = true
+            update("")
+        }
 
         fun update(text: String? = null) {
             if (text != null) message = text

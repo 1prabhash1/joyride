@@ -60,10 +60,16 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     @Volatile private var exchange: SkydiveSignaling? = null
     @Volatile private var closed = false
     @Volatile private var live = false
-    private val calls = SkydiveCalls(owner, ::send, ::activate, { fail ->
-        finish(if (fail) "Session declined or interrupted" else null)
+    private val calls = SkydiveCalls(owner, ::send, ::activate, { outcome ->
+        when (outcome) {
+            SkydiveCalls.Outcome.FINISHED -> finish(null)
+            SkydiveCalls.Outcome.FAILED -> finish("Session declined or interrupted")
+            SkydiveCalls.Outcome.ACCESS_DENIED -> finish("Skydive access denied", denied = true)
+        }
     }, owner::dispatch)
-    private fun finish(reason: String?) { main.post { if (!closed) owner.end(reason) } }
+    private fun finish(reason: String?, denied: Boolean = false) {
+        main.post { if (!closed) owner.end(reason, accessDenied = denied) }
+    }
     private fun send(text: String) {
         if (closed) return
         scope.launch {
@@ -164,7 +170,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 Description().also { peer.setRemoteDescription(it,
                     SessionDescription(SessionDescription.Type.ANSWER, answer.sdp())) }.await()
             } catch (e: SkydiveSignaling.Status) {
-                finish("Skydive HTTP ${e.code} ${e.category}")
+                finish("Skydive HTTP ${e.code} ${e.category}", e.accessDenied())
             } catch (e: Exception) {
                 Log.w("Joyride", "$stage failed: " + e.javaClass.simpleName)
                 finish("$stage failed")

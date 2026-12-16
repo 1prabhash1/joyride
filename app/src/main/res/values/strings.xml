@@ -1,5 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Joyride</string>
+    <string name="skydive_access_title">Skydive isn\'t available on your account</string>
+    <string name="switch_account">Use another account</string>
     <string name="controls_name">Joyride Controls</string>
     <string name="controls_wait">Connecting to Joyride Controls…</string>
     <string name="controls_timeout">Joyride Controls didn’t connect. Tap Start to try again.</string>

@@ -157,7 +157,7 @@ class SkydiveForeground : android.app.Service() {
         } catch (_: Exception) { done(false) }
     }
 
-    fun end(reason: String? = null, timedOut: Boolean = false) {
+    fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
         if (active !== this) return
         active = null
         ax.clearBinding()
@@ -175,9 +175,20 @@ class SkydiveForeground : android.app.Service() {
         if (!pillShown) controls?.close()
         StartWidget.refresh(this)
         if (reason == null && count > 0) StartWidget.sessionCompleted(this)
-        MainActivity.update(reason.orEmpty())
+        if (accessDenied) {
+            MainActivity.skydiveDenied()
+            // We sent the user home for startup. Don't interrupt another app
+            // if they moved on while waiting for the server.
+            runCatching {
+                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                val launcher = packageManager.resolveActivity(home, 0)?.activityInfo?.packageName
+                if (launcher != null && ax.target()?.app == launcher) {
+                    ax.startActivity(Intent(ax, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }.onFailure { Log.w("Joyride", "Could not return to Joyride") }
+        } else MainActivity.update(reason.orEmpty())
         val message = reason ?: "Session ended"
-        if (reason != null && !pillShown) Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
+        if (reason != null && !pillShown && !accessDenied) Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
         Log.i("Joyride", "$message · $count usable frames · peak $peak in one second")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

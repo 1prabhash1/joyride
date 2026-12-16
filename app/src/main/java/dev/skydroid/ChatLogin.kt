@@ -45,7 +45,7 @@ class ChatLogin(context: Context) {
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     private fun random() = encode(ByteArray(32).also { SecureRandom().nextBytes(it) })
 
-    suspend fun login(openBrowser: suspend (Uri) -> Boolean, awaitReturn: suspend () -> Unit) {
+    suspend fun login(switching: Boolean = false, openBrowser: suspend (Uri) -> Boolean, awaitReturn: suspend () -> Unit) {
         val state = random()
         val verifier = random()
         val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -55,6 +55,7 @@ class ChatLogin(context: Context) {
             "id_token_add_organizations" to "true", "codex_cli_simplified_flow" to "true",
             "originator" to "skydroid")
         val url = Uri.parse("$issuer/oauth/authorize").buildUpon()
+        if (switching) url.appendQueryParameter("prompt", "select_account")
         query.forEach { (k,v) -> url.appendQueryParameter(k,v) }
         val code = receiveCode(url.build(), state, openBrowser)
         // Android can block DNS for the whole time the browser is in front.

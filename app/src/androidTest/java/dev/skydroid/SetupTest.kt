@@ -148,6 +148,27 @@ class SetupTest {
         }
     }
 
+    @Test fun deniedSessionReplacesStartOnHomeAcrossRotation() = withSetup(true, true, true) {
+        // Session startup has already sent the activity to the background.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { MainActivity.skydiveDenied() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun checkHome() = scenario.onActivity { activity ->
+                val home = activity.window.decorView.descendants().filterIsInstance<HomeView>().single()
+                val texts = home.descendants().filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue(context.getString(R.string.skydive_access_title) in texts)
+                assertTrue(context.getString(R.string.switch_account) in texts)
+                assertTrue("Join our Discord" in texts)
+                assertFalse("Back to home" in texts)
+                assertTrue(home.descendants().none { it is Button && it.text == "Start" && it.parent is View &&
+                    (it.parent as View).visibility == View.VISIBLE })
+            }
+            checkHome()
+            scenario.recreate()
+            checkHome()
+            assertEquals("test-only", account.getString("session", null))
+        }
+    }
+
     @Test fun skipPersistsAndStartCanRecoverAccess() = withSetup(true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

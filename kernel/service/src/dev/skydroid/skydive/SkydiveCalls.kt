@@ -13,9 +13,10 @@ import java.util.concurrent.Executors
 /** A single queue owns the JS heap. The peer can only supply data, never source. */
 internal class SkydiveCalls(
     context: Context, private val send: (String) -> Unit,
-    private val activate: () -> Unit, private val end: (Boolean) -> Unit,
+    private val activate: () -> Unit, private val end: (Outcome) -> Unit,
     private val dispatch: (String, JSONObject, (Boolean) -> Unit) -> Unit,
 ) : AutoCloseable {
+    enum class Outcome { FINISHED, FAILED, ACCESS_DENIED }
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Skydive-protocol") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
     private val main = Handler(Looper.getMainLooper())
@@ -34,7 +35,15 @@ internal class SkydiveCalls(
                 engine.function("takeMessage") { current }
                 engine.function("utf8Size") { (it[0] as String).toByteArray().size }
                 engine.function("activate") { if (!closed) main.post(activate); Unit }
-                engine.function("endCall") { if (!closed) main.post { end(it[0] == true) }; Unit }
+                engine.function("endCall") { args ->
+                    val outcome = when {
+                        args[1] == true -> Outcome.ACCESS_DENIED
+                        args[0] == true -> Outcome.FAILED
+                        else -> Outcome.FINISHED
+                    }
+                    if (!closed) main.post { end(outcome) }
+                    Unit
+                }
                 engine.function("sendMessage") { if (!closed) send(it[0] as String) }
                 engine.function("alarm") { args ->
                     val id = (args[0] as Number).toLong()
@@ -64,7 +73,7 @@ internal class SkydiveCalls(
                 pump = engine.compile("pump()", "message.js")
             } catch (e: Exception) {
                 android.util.Log.e("Joyride", "Protocol initialization failed " + e.javaClass.simpleName)
-                main.post { end(true) }
+                main.post { end(Outcome.FAILED) }
             }
         }
     }
@@ -76,7 +85,7 @@ internal class SkydiveCalls(
             if (type == "alarm") alarms.remove(id)
             current = JSONObject().put("type", type).put("value", value).put("id", id).toString()
             try { js?.evaluate<Unit>(pump) }
-            catch (_: Exception) { main.post { end(true) } }
+            catch (_: Exception) { main.post { end(Outcome.FAILED) } }
             finally { current = "" }
         }
     }

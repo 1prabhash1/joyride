@@ -6,6 +6,19 @@ import java.nio.ByteBuffer
 import org.json.JSONObject
 
 class ProtocolTest {
+    @Test fun accessDenialIsSeparateFromLoginAndTransportErrors() {
+        fun denied(code: Int, detail: String = "") =
+            SkydiveSignaling.Status(code, detail.byteInputStream()).accessDenied()
+        assertTrue(denied(403))
+        assertTrue(denied(400, "skydive_not_enabled"))
+        assertTrue(denied(400, "Your account does not have access"))
+        assertTrue(denied(400, "You don't have access to Skydive"))
+        assertFalse(denied(401))
+        assertFalse(denied(429))
+        assertFalse(denied(400, "invalid access token"))
+        assertFalse(denied(400, "unsupported platform"))
+    }
+
     @Test fun timing() {
         val prefix = byteArrayOf(0,0,0,1,103,12,0,0,1,104,4)
         val slice = byteArrayOf(0,0,0,1,101,99,11)
