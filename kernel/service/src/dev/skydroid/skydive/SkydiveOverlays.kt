@@ -30,6 +30,10 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
     }
     private val indicatorColor = ax.getColor(R.color.joyride_blue)
+    private val indicatorWidth = 20
+    private val dividerGap = 15
+    private val stopLeft = indicatorWidth + 2 * dividerGap
+    private val meterWidth = stopLeft + 10
     private val meter = object : View(ax) {
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val d = resources.displayMetrics.density
@@ -69,11 +73,11 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
                     canvas.drawLine(x, -h, x, h, pen)
                 }
             }
-            // Center the divider in the gap between the 20 dp indicator and the 10 dp stop icon.
+            val divider = (indicatorWidth + dividerGap).toFloat()
             pen.color = 0x55ffffff
-            canvas.drawRoundRect(29.5f, -7f, 30.5f, 7f, .5f, .5f, pen)
+            canvas.drawRoundRect(divider - .5f, -7f, divider + .5f, 7f, .5f, .5f, pen)
             pen.color = 0xffff5a60.toInt()
-            canvas.drawRoundRect(40f, -5f, 50f, 5f, 2.3f, 2.3f, pen)
+            canvas.drawRoundRect(stopLeft.toFloat(), -5f, meterWidth.toFloat(), 5f, 2.3f, 2.3f, pen)
         }
     }
     private val connecting = ProgressBar(ax, null, android.R.attr.progressBarStyleSmall).apply {
@@ -85,9 +89,10 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         background = InsetDrawable(shape(0xff15151a.toInt()).apply {
             setStroke(dp(1), 0x55ffffff)
         }, 0, dp(6), 0, dp(6))
-        setPadding(dp(14), dp(6), dp(14), dp(6))
-        addView(meter, FrameLayout.LayoutParams(dp(50), dp(22), Gravity.CENTER))
-        addView(connecting, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER_VERTICAL or Gravity.START))
+        setPadding(dp(17), dp(6), dp(17), dp(6))
+        addView(meter, FrameLayout.LayoutParams(dp(meterWidth), dp(22), Gravity.CENTER))
+        addView(connecting, FrameLayout.LayoutParams(dp(indicatorWidth), dp(indicatorWidth),
+            Gravity.CENTER_VERTICAL or Gravity.START))
         contentDescription = ax.getString(R.string.stop)
         stateDescription = ax.getString(R.string.connecting)
         filterTouchesWhenObscured = true
