@@ -4,7 +4,7 @@ An experimental port of OpenAI's Skydive to Android.
 
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
-<img src="docs/skydroid.gif" width="250" alt="Skydroid starts, stops, and resets the Pixel stopwatch, then points out the Start button.">
+<img src="docs/skydroid.gif" width="300" alt="A typed task asks Skydroid to open fun.inc in Chrome. It circles celeryman.fun in blue.">
 
 Install the APK on an ARM64 phone running Android 14 or later. Sign in with ChatGPT and enable **Skydroid controls** in Accessibility. Tap **Start** and tell it what to do.
 

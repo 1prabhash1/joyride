@@ -21,11 +21,13 @@ class MainActivity : Activity() {
     private lateinit var permission: Button
     private lateinit var accessHelp: TextView
     private lateinit var start: Button
-    private lateinit var taskToggle: Button
+    private lateinit var modes: RadioGroup
+    private lateinit var voiceMode: RadioButton
+    private lateinit var textMode: RadioButton
     private lateinit var prompt: EditText
     private lateinit var status: TextView
     private var pending: String? = null
-    private var typing = false
+    private val typing get() = textMode.isChecked
     private val dp get() = resources.displayMetrics.density
     private fun px(n: Int) = (n * dp).toInt()
     private val blue = 0xff3156db.toInt()
@@ -77,7 +79,7 @@ class MainActivity : Activity() {
                 setImageResource(R.drawable.icon)
             }, px(42), px(42))
             addView(TextView(context).apply {
-                text = "Skydroid"
+                text = getString(R.string.app_name)
                 textSize = 40f
                 letterSpacing = -.04f
                 setTypeface(null, Typeface.BOLD)
@@ -115,6 +117,30 @@ class MainActivity : Activity() {
         permission = button("") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         accessHelp = label("Choose Skydroid controls under downloaded apps. This allows taps, swipes and editing in the focused app.", 14, 12)
         page.addView(Space(this), LinearLayout.LayoutParams(-1, px(24), 1f))
+        val muted = 0xff57627b.toInt()
+        modes = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            background = background(0xffe3e7f2.toInt(), 28)
+            setPadding(px(4), px(4), px(4), px(4))
+        }
+        fun mode(name: String) = RadioButton(this).apply {
+            id = View.generateViewId()
+            buttonDrawable = null
+            gravity = Gravity.CENTER
+            text = name
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, 0, 0, 0)
+            filterTouchesWhenObscured = true
+            modes.addView(this, RadioGroup.LayoutParams(0, px(48), 1f))
+        }
+        voiceMode = mode("Voice")
+        textMode = mode("Text")
+        modes.check(voiceMode.id)
+        page.addView(modes, LinearLayout.LayoutParams(px(228), -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+        // Measure the editor in both modes so its reveal never moves the selector or footer.
         prompt = EditText(this).apply {
             hint = "What should Skydroid do?"
             textSize = 16f
@@ -122,11 +148,11 @@ class MainActivity : Activity() {
             setHintTextColor(0xff57627b.toInt())
             background = background(Color.WHITE, 18)
             setPadding(px(16), px(12), px(16), px(12))
-            minLines = 2
-            maxLines = 5
-            gravity = Gravity.TOP
+            setLines(3)
+            gravity = Gravity.TOP or Gravity.START
+            isVerticalScrollBarEnabled = true
             filters = arrayOf(android.text.InputFilter.LengthFilter(8192))
-            add(this, 10)
+            add(this, 12)
         }
         start = button("Start", true) {
             val active = SkydiveForeground.active
@@ -147,36 +173,35 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
             compoundDrawablePadding = px(6)
             includeFontPadding = false
+            textSize = 31f
+            minimumHeight = px(184)
+            background = background(blue, 96)
+            setPadding(px(8), px(42), px(8), px(42))
+            layoutParams = LinearLayout.LayoutParams(px(184), -2).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = px(12)
+            }
         }
-        taskToggle = button("Use keyboard") {
-            typing = !typing
+        modes.setOnCheckedChangeListener { _, _ ->
             if (!typing) {
                 window.insetsController?.hide(WindowInsets.Type.ime())
                 prompt.clearFocus()
             }
-            renderTask()
-            if (typing) {
-                prompt.requestFocus()
-                window.insetsController?.show(WindowInsets.Type.ime())
-            }
-        }.apply {
-            background = null
-            stateListAnimator = null
-            textSize = 15f
-            setTextColor(0xff57627b.toInt())
-            (layoutParams as LinearLayout.LayoutParams).apply {
-                width = LinearLayout.LayoutParams.WRAP_CONTENT
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
+            renderTask(animate = true)
+        }
+        prompt.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) positionStart(false)
         }
         prompt.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) = updateStart()
         })
-        status = label("", 15, 16, blue)
+        status = label("", 15, 16, muted).apply {
+            gravity = Gravity.CENTER
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         page.addView(Space(this), LinearLayout.LayoutParams(-1, px(24), 1f))
-        val muted = 0xff57627b.toInt()
         label("Sessions run on OpenAI’s servers. Skydroid sends your task and full screen, plus microphone audio in voice mode.", 14, 0, muted).apply {
             gravity = Gravity.CENTER
             setLineSpacing(px(2).toFloat(), 1f)
@@ -198,7 +223,7 @@ class MainActivity : Activity() {
         if (code == 1 && grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
         else {
             pending = null
-            message = "Allow microphone access or choose Use keyboard."
+            message = "Allow microphone access or switch to Text."
             refresh()
         }
     }
@@ -209,10 +234,7 @@ class MainActivity : Activity() {
         pending = null
         if (code != 2 || result != RESULT_OK || data == null || SkydiveWindows.instance == null) return
         startForegroundService(Intent(this, SkydiveForeground::class.java).putExtra("projection", data).putExtra("task", task))
-        if (task.isNotEmpty()) {
-            typing = false
-            prompt.text.clear()
-        }
+        if (task.isNotEmpty()) prompt.text.clear()
     }
 
     override fun onResume() { super.onResume(); visible = WeakReference(this); refresh() }
@@ -230,17 +252,25 @@ class MainActivity : Activity() {
         permission.text = if (access) "✓   App control enabled" else "Enable app control   ↗"
         permission.isEnabled = !live
         accessHelp.visibility = if (access) View.GONE else View.VISIBLE
-        taskToggle.visibility = if (live) View.GONE else View.VISIBLE
         renderTask()
         status.text = message
-        status.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
+        status.visibility = if (message.isEmpty()) View.INVISIBLE else View.VISIBLE
     }
 
-    private fun renderTask() {
+    private fun renderTask(animate: Boolean = false) {
         val live = SkydiveForeground.active != null
         val voice = !live && !typing
-        taskToggle.text = if (typing) "Use voice" else "Use keyboard"
-        prompt.visibility = if (typing && !live) View.VISIBLE else View.GONE
+        for (mode in listOf(voiceMode, textMode)) {
+            mode.isEnabled = !live
+            mode.background = if (mode.isChecked) background(Color.WHITE, 24) else null
+            mode.setTextColor(if (mode.isChecked) blue else 0xff57627b.toInt())
+        }
+        val showEditor = typing && !live
+        prompt.animate().cancel()
+        prompt.visibility = if (showEditor) View.VISIBLE else View.INVISIBLE
+        prompt.alpha = if (showEditor && animate) 0f else 1f
+        if (showEditor && animate) prompt.animate().alpha(1f).setDuration(200).start()
+        positionStart(animate)
         start.apply {
             text = if (live) "Stop" else "Start"
             contentDescription = when {
@@ -248,17 +278,23 @@ class MainActivity : Activity() {
                 voice -> "Start Skydroid with voice"
                 else -> "Start typed task"
             }
-            textSize = if (voice) 31f else 23f
-            setCompoundDrawablesWithIntrinsicBounds(0, if (voice) R.drawable.microphone else 0, 0, 0)
-            background = background(blue, if (voice) 96 else 36)
-            setPadding(px(8), px(if (voice) 42 else 14), px(8), px(if (voice) 42 else 14))
-            layoutParams = LinearLayout.LayoutParams(if (voice) px(184) else -1, -2).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = px(if (voice) 0 else 14)
+            val icon = when {
+                live -> R.drawable.stop
+                voice -> R.drawable.microphone
+                else -> R.drawable.send
             }
-            minimumHeight = px(if (voice) 184 else 68)
+            setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
         }
         updateStart()
+    }
+
+    private fun positionStart(animate: Boolean) {
+        val offset = if (prompt.visibility == View.VISIBLE) 0f else -prompt.height.toFloat()
+        for (view in listOf(start, status)) {
+            view.animate().cancel()
+            if (animate) view.animate().translationY(offset).setDuration(230).start()
+            else view.translationY = offset
+        }
     }
 
     private fun updateStart() {

@@ -8,6 +8,8 @@ import android.view.WindowManager.LayoutParams.*
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ProgressBar
+import android.content.res.ColorStateList
 import dev.skydroid.R
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -57,16 +59,22 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         override fun onDraw(canvas: Canvas) {
             canvas.translate(0f, height / 2f)
             canvas.scale(d, d)
-            pen.color = if (active) 0xffffd644.toInt() else 0xffacadb2.toInt()
-            pen.strokeWidth = 2.5f
-            for (i in bars.indices) {
-                val x = 2f + 4.2f * i
-                val h = .6f + 7.8f * bars[i]
-                canvas.drawLine(x, -h, x, h, pen)
+            if (active) {
+                pen.color = 0xffffd644.toInt()
+                pen.strokeWidth = 2.5f
+                for (i in bars.indices) {
+                    val x = 2f + 4.2f * i
+                    val h = .6f + 7.8f * bars[i]
+                    canvas.drawLine(x, -h, x, h, pen)
+                }
             }
             pen.color = 0xffff5a60.toInt()
             canvas.drawRoundRect(32f, -5f, 42f, 5f, 2.3f, 2.3f, pen)
         }
+    }
+    private val connecting = ProgressBar(ax, null, android.R.attr.progressBarStyleSmall).apply {
+        indeterminateTintList = ColorStateList.valueOf(0xffffd644.toInt())
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val button = LinearLayout(ax).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -74,7 +82,10 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
             setStroke(dp(1), 0x55ffffff)
         }, 0, dp(6), 0, dp(6))
         setPadding(dp(14), dp(6), dp(15), dp(6))
-        addView(meter, dp(48), dp(22))
+        addView(FrameLayout(ax).apply {
+            addView(meter, MATCH_PARENT, MATCH_PARENT)
+            addView(connecting, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER_VERTICAL or Gravity.START))
+        }, dp(48), dp(22))
         addView(TextView(ax).apply {
             setText(R.string.stop)
             textSize = 14f
@@ -133,6 +144,7 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
 
     fun connected(voice: Boolean) {
         button.stateDescription = ax.getString(if (voice) R.string.listening else R.string.working)
+        connecting.visibility = View.GONE
         meter.start(voice)
     }
 
