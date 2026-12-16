@@ -199,14 +199,6 @@ if "$cygwin" || "$msys" ; then
 fi
 
 
-# decompOS defaults: keep Gradle caches under NOS_CACHE locally (CI uses setup-gradle's default home) and prefer JDK 21 on macOS.
-if [ -z "${GRADLE_USER_HOME:-}" ] && [ -z "${CI:-}" ]; then
-    export GRADLE_USER_HOME="${NOS_CACHE:-$HOME/.cache/nos}/gradle"
-fi
-if [ -z "${JAVA_HOME:-}" ] && [ -x /opt/homebrew/opt/openjdk@21/bin/java ]; then
-    export JAVA_HOME=/opt/homebrew/opt/openjdk@21
-fi
-
 # Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
 DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
 
