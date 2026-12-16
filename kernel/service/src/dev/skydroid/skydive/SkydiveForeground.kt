@@ -139,7 +139,7 @@ class SkydiveForeground : android.app.Service() {
             when (method) {
                 "skydive_label" -> done(controls?.announce(p.getString("text")) == true)
                 "skydive_ink" -> done(controls?.draw(p, w, h) == true)
-                "type_text" -> done(SkydiveEditor.apply(ax, window.id, p, p.getString("text")))
+                "type_text" -> done(SkydiveEditor.apply(ax, window, p, p.getString("text")))
                 "press_key" -> done(when (p.getString("key").lowercase()) {
                     "back","esc","escape","browser_back","browserback","alt+left" ->
                         ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
@@ -149,7 +149,7 @@ class SkydiveForeground : android.app.Service() {
                         ax.startActivity(Intent(Intent.ACTION_ALL_APPS).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         true
                     }
-                    else -> SkydiveEditor.apply(ax, window.id, p, null)
+                    else -> SkydiveEditor.apply(ax, window, p, null)
                 })
                 else -> gesture!!.apply(method, p, w, h, done)
             }
@@ -159,6 +159,7 @@ class SkydiveForeground : android.app.Service() {
     fun end(reason: String? = null) {
         if (active !== this) return
         active = null
+        ax.clearBinding()
         generation = -1
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(locked)
