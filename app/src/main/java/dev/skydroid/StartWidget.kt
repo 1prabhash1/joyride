@@ -7,7 +7,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
+import dev.skydroid.skydive.SkydiveForeground
 
 class StartWidget : AppWidgetProvider() {
     companion object {
@@ -33,18 +36,33 @@ class StartWidget : AppWidgetProvider() {
             return manager.isRequestPinAppWidgetSupported &&
                 manager.requestPinAppWidget(ComponentName(context, StartWidget::class.java), null, null)
         }
+
+        internal fun refresh(context: Context) {
+            try {
+                val provider = ComponentName(context, StartWidget::class.java)
+                AppWidgetManager.getInstance(context).updateAppWidget(provider, views(context))
+            } catch (e: RuntimeException) {
+                // The launcher must never prevent a session from starting or stopping.
+                Log.w("Joyride", "Could not update the home screen widget", e)
+            }
+        }
+
+        internal fun views(context: Context, live: Boolean = SkydiveForeground.active != null): RemoteViews {
+            val tap = if (live) null else {
+                val start = Intent().setClassName(context, "${context.packageName}.WidgetStart")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                PendingIntent.getActivity(context, 0, start, PendingIntent.FLAG_IMMUTABLE)
+            }
+            return RemoteViews(context.packageName, R.layout.start_widget).apply {
+                // The launcher can reuse the same view. Hide the whole button and clear its action.
+                setViewVisibility(R.id.widget_start, if (live) View.INVISIBLE else View.VISIBLE)
+                setContentDescription(R.id.widget_start, if (live) null else context.getString(R.string.widget_name))
+                setOnClickPendingIntent(R.id.widget_start, tap)
+            }
+        }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         manager.updateAppWidget(ids, views(context))
-    }
-
-    internal fun views(context: Context): RemoteViews {
-        val start = Intent().setClassName(context, "${context.packageName}.WidgetStart")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val tap = PendingIntent.getActivity(context, 0, start, PendingIntent.FLAG_IMMUTABLE)
-        return RemoteViews(context.packageName, R.layout.start_widget).apply {
-            setOnClickPendingIntent(R.id.widget_start, tap)
-        }
     }
 }

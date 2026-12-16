@@ -212,6 +212,27 @@ class SetupTest {
         assertFalse(StartWidget.takeOffer(context, setup))
     }
 
+    @Test fun liveWidgetIsInvisibleAndInertUntilJoyReturns() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val idle = StartWidget.views(context, live = false)
+            val live = StartWidget.views(context, live = true)
+            val widget = idle.apply(context, FrameLayout(context))
+            fun checkIdle() {
+                assertEquals(View.VISIBLE, widget.visibility)
+                assertEquals("Start Joyride", widget.contentDescription)
+                assertTrue(widget.hasOnClickListeners())
+            }
+            checkIdle()
+            live.reapply(context, widget)
+            assertEquals(View.INVISIBLE, widget.visibility)
+            assertNull(widget.contentDescription)
+            assertFalse(widget.hasOnClickListeners())
+            assertFalse(widget.performClick())
+            idle.reapply(context, widget)
+            checkIdle()
+        }
+    }
+
     @Test fun widgetRequestsOneCellAndUsesTheSameAccessGate() = withSetup(true, true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         val provider = AppWidgetManager.getInstance(context).installedProviders
@@ -223,7 +244,9 @@ class SetupTest {
         assertEquals(1, provider.targetCellHeight)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
-                val widget = StartWidget().views(a).apply(a, FrameLayout(a))
+                val widget = StartWidget.views(a, live = true).apply(a, FrameLayout(a))
+                assertFalse(widget.performClick())
+                StartWidget.views(a).reapply(a, widget)
                 assertTrue(widget.performClick())
             }
             scenario.awaitText("Enable app access")

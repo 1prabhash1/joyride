@@ -15,7 +15,7 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 3. Tap **Enable app access**, then turn on [**Joyride Controls**](docs/controls.jpg) in Android’s Accessibility settings.
 4. Tap **Start**.
 
-To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png).
+To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png). Tap Joy in the widget to start a session. The widget stays empty until the session ends and Joy returns.
 
 During a session, Joyride shares your screen and microphone audio with OpenAI. Return to Joyride and tap **Stop** to end sharing. Sessions end automatically after 10 minutes.
 
