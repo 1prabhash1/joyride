@@ -1,14 +1,4 @@
 <resources>
-    <string name="app_name" translatable="false">Skydroid</string>
-    <string name="controls_name">SkyDroid Controls</string>
-    <string name="widget_name">Start Skydroid</string>
-    <string name="widget_description">Start a voice session with Skydroid.</string>
-    <string name="stop">Stop</string>
-    <string name="connecting">Connecting</string>
-    <string name="listening">Listening</string>
-    <string name="working">Working</string>
-    <string name="clear_marks">Clear annotations</string>
-    <string name="access">During a session, Skydroid reads the focused window, taps, swipes and edits text on your behalf. Screen sharing starts separately. Tap Stop to end control.</string>
     <style name="OptionsDialog" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_panel</item>
         <item name="android:colorAccent">#67B3FF</item>

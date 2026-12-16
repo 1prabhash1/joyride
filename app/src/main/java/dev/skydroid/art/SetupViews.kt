@@ -88,7 +88,7 @@ private fun Context.still() = ImageView(this).apply {
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
 
-/** Keep the pouch, floor and landing point fixed while Skye's introduction fades in. */
+/** Keep the pouch, floor and landing point fixed while Joy's introduction fades in. */
 internal class WelcomeView(context: Context, opened: Boolean, private val next: () -> Unit) :
     LinearLayout(context), SkyView.Listener {
     private fun introLine(text: CharSequence) = context.title(text).apply {
@@ -108,7 +108,7 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
             paint.setShadowLayer(.16f * paint.textSize, 0f, 0f, shadow)
         }
     }
-    private val greeting = introLine("Hi, I'm Skye.")
+    private val greeting = introLine(context.getString(R.string.greeting))
     private val description = introLine(SpannableStringBuilder()
         .append("You can ask me to do anything on your phone and I can do it ")
         .append("really, really fast.", glow, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE))
@@ -375,13 +375,27 @@ internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit
         status.offsetTopAndBottom(control.bottom + context.dp(16) - status.top)
     }
 
-    fun show(live: Boolean, pending: Boolean, message: String) {
+    fun show(live: Boolean, pending: Boolean, message: String, addWidget: (() -> Unit)? = null) {
         (art.getChildAt(0) as? SkyView)?.setLive(live)
         button.text = if (live) "Stop" else "Start"
-        button.contentDescription = if (live) "Stop Skydroid" else "Start Skydroid with voice"
+        button.contentDescription = context.getString(if (live) R.string.stop_session else R.string.start_voice)
         button.isEnabled = live || !pending
         button.isLongClickable = !live && !pending
-        status.text = message
-        status.visibility = if (message.isEmpty()) GONE else VISIBLE
+        if (addWidget != null && !live && !pending && message.isEmpty()) {
+            status.setText(R.string.add_widget)
+            status.setTextColor(0xff67b3ff.toInt())
+            status.minimumHeight = context.dp(48)
+            status.setOnClickListener { addWidget() }
+            status.isFocusable = true
+            status.visibility = VISIBLE
+        } else {
+            status.setOnClickListener(null)
+            status.isClickable = false
+            status.isFocusable = false
+            status.minimumHeight = 0
+            status.setTextColor(muted)
+            status.text = message
+            status.visibility = if (message.isEmpty()) GONE else VISIBLE
+        }
     }
 }

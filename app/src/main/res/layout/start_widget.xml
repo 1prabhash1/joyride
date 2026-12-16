@@ -4,7 +4,9 @@
     android:contentDescription="@string/widget_name">
     <ImageView
         android:layout_width="48dp" android:layout_height="48dp"
-        android:layout_gravity="center" android:padding="9dp"
+        android:layout_gravity="center" android:layoutDirection="ltr"
+        android:paddingStart="9dp" android:paddingTop="9dp"
+        android:paddingEnd="7dp" android:paddingBottom="7dp"
         android:background="@drawable/widget_button" android:src="@drawable/cursor"
         android:importantForAccessibility="no" />
 </FrameLayout>

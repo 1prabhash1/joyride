@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private var awaitingAccess = false
     private var fromHome = false
     private var widgetStart = false
+    private var offerWidget = false
     private var pending: String? = null
     private var draft = ""
     private var dialog: AlertDialog? = null
@@ -87,6 +88,7 @@ class MainActivity : Activity() {
 
     private fun show(next: Page) {
         if (::page.isInitialized && page == next) return
+        offerWidget = false
         page = next
         container.removeAllViews()
         val screen = when (next) {
@@ -137,16 +139,21 @@ class MainActivity : Activity() {
                 if (signing) view.show(title, "Finish sign-in in your browser, then return here.",
                     if (browserUrl == null) "Opening sign-in…" else "Continue sign-in", busy = browserUrl == null)
                 else view.show(title,
-                    signInError ?: "While in use, SkyDroid shares microphone and screen input with ChatGPT.",
+                    signInError ?: getString(R.string.sharing_notice),
                     if (login.signedIn) "Continue" else "Sign in with ChatGPT")
             } else {
                 val title = "I can use any app you ask me to"
                 val controls = getString(R.string.controls_name)
                 if (access) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
-                else view.show(title, "Turn on $controls to let Skye use any apps you have installed.",
+                else view.show(title, getString(R.string.enable_controls, controls),
                     "Enable app access", canSkip = true)
             }
-            is HomeView -> view.show(live, pending != null, message)
+            is HomeView -> {
+                if (!widgetStart && !live && pending == null && message.isEmpty() && visible?.get() === this) {
+                    offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
+                }
+                view.show(live, pending != null, message, if (offerWidget) ::addWidget else null)
+            }
         }
     }
 
@@ -211,15 +218,25 @@ class MainActivity : Activity() {
         if (task != null) start(task)
     }
 
+    private fun addWidget() {
+        offerWidget = false
+        refresh()
+        if (!StartWidget.requestPin(this, setup)) {
+            dialog = AlertDialog.Builder(this).setTitle(R.string.add_widget).setMessage(R.string.manual_widget)
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
+
     private fun options() {
         if (live || pending != null) return
         dialog = AlertDialog.Builder(this)
-            .setItems(arrayOf("Type a task", "App access", "Replay setup", "Sign out")) { _, which ->
+            .setItems(arrayOf("Type a task", getString(R.string.add_widget), "App access", "Replay setup", "Sign out")) { _, which ->
                 when (which) {
                     0 -> typeTask()
-                    1 -> { fromHome = true; show(Page.ACCESS) }
-                    2 -> { unwrapped = false; show(Page.WELCOME) }
-                    3 -> {
+                    1 -> addWidget()
+                    2 -> { fromHome = true; show(Page.ACCESS) }
+                    3 -> { unwrapped = false; show(Page.WELCOME) }
+                    4 -> {
                         login.signOut()
                         setup.edit().remove("finished").apply()
                         message = ""
@@ -232,7 +249,7 @@ class MainActivity : Activity() {
 
     private fun typeTask() {
         val input = EditText(this).apply {
-            hint = "What should Skydroid do?"
+            hint = getString(R.string.task_hint)
             filters = arrayOf(InputFilter.LengthFilter(8192))
             setText(draft)
             setSelection(text.length)
@@ -269,6 +286,7 @@ class MainActivity : Activity() {
 
     private fun start(task: String) {
         if (page != Page.HOME || live || pending != null) return
+        offerWidget = false
         message = ""
         if (!login.signedIn) return show(Page.SIGN_IN)
         pending = task
@@ -334,6 +352,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        offerWidget = false
         visible = null
         super.onPause()
     }

@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import dev.skydroid.MainActivity
 import dev.skydroid.R
+import dev.skydroid.StartWidget
 import org.json.JSONObject
 
 class SkydiveForeground : android.app.Service() {
@@ -54,10 +55,10 @@ class SkydiveForeground : android.app.Service() {
         if (access == null || task == null || projection == null) { stopSelf(); return START_NOT_STICKY }
         ax = access
         val manager = getSystemService(NotificationManager::class.java)!!
-        manager.createNotificationChannel(NotificationChannel("session", "Skydroid", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel("session", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "session").setSmallIcon(R.drawable.notification_cursor)
-            .setContentTitle("Skydroid is active").setContentText("Tap to stop sharing and control")
+            .setContentTitle(getString(R.string.session_active)).setContentText("Tap to stop sharing and control")
             .setContentIntent(stop).setOngoing(true).build()
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
@@ -84,7 +85,7 @@ class SkydiveForeground : android.app.Service() {
         controls?.connected(voice)
         MainActivity.update(getString(if (voice) R.string.listening else R.string.working))
         observe()
-        Log.i("Skydroid", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
+        Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
 
     fun level(bands: DoubleArray) {
@@ -121,7 +122,7 @@ class SkydiveForeground : android.app.Service() {
             inSecond = 0
         }
         peak = maxOf(peak, ++inSecond)
-        if (++count == 1) Log.i("Skydroid", "First picture ${w}x$h in ${SystemClock.elapsedRealtime()-start} ms")
+        if (++count == 1) Log.i("Joyride", "First picture ${w}x$h in ${SystemClock.elapsedRealtime()-start} ms")
         return true
     }
 
@@ -155,7 +156,7 @@ class SkydiveForeground : android.app.Service() {
         } catch (_: Exception) { done(false) }
     }
 
-    fun end(message: String = "Session ended") {
+    fun end(reason: String? = null) {
         if (active !== this) return
         active = null
         generation = -1
@@ -163,9 +164,11 @@ class SkydiveForeground : android.app.Service() {
         unregisterReceiver(locked)
         peer?.close()
         controls?.close()
-        MainActivity.update(if (message == "Session ended") "" else message)
+        if (reason == null && count > 0) StartWidget.sessionCompleted(this)
+        MainActivity.update(reason.orEmpty())
+        val message = reason ?: "Session ended"
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        Log.i("Skydroid", "$message · $count usable frames · peak $peak in one second")
+        Log.i("Joyride", "$message · $count usable frames · peak $peak in one second")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

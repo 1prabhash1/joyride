@@ -24,7 +24,7 @@ public class AppOrbitTest {
         orbit.sample(tiles);
     }
 
-    @Test public void tilesCircleSkyeAndStayInsideTheStage() {
+    @Test public void tilesCircleJoyAndStayInsideTheStage() {
         assertFalse(orbit.touch(200, 200));
         boolean inFront = false, behind = false;
         for (int step = 0; step < 240; step++) {

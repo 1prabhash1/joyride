@@ -39,8 +39,11 @@ class SetupTest {
             body()
         } finally {
             if (account.getString("session", null) == "test-only") account.edit().remove("session").commit()
-            val editor = setup.edit().remove("welcomed").remove("finished")
-            for (key in listOf("welcomed", "finished")) (saved[key] as? Boolean)?.let { editor.putBoolean(key, it) }
+            val editor = setup.edit()
+            for (key in listOf("welcomed", "finished", "widget_offer")) {
+                editor.remove(key)
+                (saved[key] as? Boolean)?.let { editor.putBoolean(key, it) }
+            }
             editor.commit()
         }
     }
@@ -94,11 +97,11 @@ class SetupTest {
     @Test fun openingThePackageSurvivesRecreationAndRequiresSignIn() = withSetup(false, false) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
-                val pouch = a.controls().single { it.contentDescription == "Open the foil pouch to meet Skye" }
+                val pouch = a.controls().single { it.contentDescription == "Open the foil pouch to meet Joy" }
                 assertTrue(pouch.performClick())
             }
             scenario.recreate()
-            scenario.awaitText("Hi, I'm Skye.")
+            scenario.awaitText("Hi, I'm Joy.")
             val sentence = "You can ask me to do anything on your phone and I can do it really, really fast."
             scenario.awaitText(sentence)
             scenario.onActivity { a ->
@@ -109,7 +112,7 @@ class SetupTest {
                 a.button("Next").performClick()
             }
             scenario.awaitText("I'm powered by ChatGPT")
-            scenario.awaitText("While in use, SkyDroid shares microphone and screen input with ChatGPT.")
+            scenario.awaitText("While in use, Joyride shares microphone and screen input with ChatGPT.")
             scenario.awaitText("Sign in with ChatGPT")
             scenario.onActivity { a ->
                 assertEquals(1, a.controls().filterIsInstance<Button>().count())
@@ -123,7 +126,7 @@ class SetupTest {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.awaitText("I can use any app you ask me to")
-            scenario.awaitText("Turn on SkyDroid Controls to let Skye use any apps you have installed.")
+            scenario.awaitText("Turn on Joyride Controls to let Joy use any apps you have installed.")
             scenario.onActivity { it.button("Skip for now").performClick() }
             scenario.awaitText("Start")
         }
@@ -133,7 +136,7 @@ class SetupTest {
                 assertEquals(1, a.controls().filterIsInstance<Button>().count())
                 assertTrue(a.controls().none { it is EditText })
                 val start = a.button("Start")
-                assertEquals("Start Skydroid with voice", start.contentDescription)
+                assertEquals("Start Joyride with voice", start.contentDescription)
                 assertTrue(start.isLongClickable)
                 start.performClick()
                 assertTrue(a.button("Enable app access").isEnabled)
@@ -160,6 +163,7 @@ class SetupTest {
             openEditor()
             scenario.onActivity {
                 val input = dialog().filterIsInstance<EditText>().single()
+                assertEquals("What should Joy do?", input.hint.toString())
                 val submit = dialog().filterIsInstance<Button>().single { it.text == "Start" }
                 submit.performClick()
                 assertNotNull(input.error)
@@ -174,10 +178,25 @@ class SetupTest {
         }
     }
 
+    @Test fun widgetOfferAppearsAtMostOnceAndSkipsExistingWidgets() = withSetup(true, true, true) {
+        setup.edit().remove("widget_offer").commit()
+        val manager = AppWidgetManager.getInstance(context)
+        val provider = android.content.ComponentName(context, StartWidget::class.java)
+        assertFalse(StartWidget.takeOffer(context, setup))
+        StartWidget.sessionCompleted(context)
+        assertEquals(manager.isRequestPinAppWidgetSupported && manager.getAppWidgetIds(provider).isEmpty(),
+            StartWidget.takeOffer(context, setup))
+        StartWidget.sessionCompleted(context)
+        assertFalse(StartWidget.takeOffer(context, setup))
+    }
+
     @Test fun widgetRequestsOneCellAndUsesTheSameAccessGate() = withSetup(true, true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         val provider = AppWidgetManager.getInstance(context).installedProviders
             .single { it.provider.packageName == context.packageName }
+        assertEquals("Joyride", context.applicationInfo.loadLabel(context.packageManager).toString())
+        assertEquals("Start Joyride", provider.loadLabel(context.packageManager))
+        assertEquals("Start a voice session with Joy.", provider.loadDescription(context).toString())
         assertEquals(1, provider.targetCellWidth)
         assertEquals(1, provider.targetCellHeight)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

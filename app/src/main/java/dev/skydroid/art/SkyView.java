@@ -7,6 +7,7 @@ import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.ViewConfiguration;
 import android.widget.Button;
+import dev.skydroid.R;
 
 /** Only the pouch changes the onboarding state. The other scenes are illustrations. */
 final class SkyView extends KineticView {
@@ -32,7 +33,7 @@ final class SkyView extends KineticView {
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         motion = new UnwrapMotion(getResources().getDisplayMetrics().density, scene != Scene.WELCOME);
         renderer = new UnwrapRenderer(getResources(), motion, scene, error -> post(() -> {
-            Log.w("Skydroid", "Could not render artwork: " + error);
+            Log.w("Joyride", "Could not render artwork: " + error);
             if (isAttachedToWindow()) listener.failed();
         }));
         orbit = renderer.orbit;
@@ -40,7 +41,7 @@ final class SkyView extends KineticView {
         setRenderMode(RENDERMODE_WHEN_DIRTY);
         if (scene == Scene.WELCOME) {
             setFocusable(true);
-            setContentDescription("Open the foil pouch to meet Skye");
+            setContentDescription(context.getString(R.string.meet_joy));
             setOnClickListener(v -> {
                 synchronized (motion) {
                     if (motion.opening()) return;

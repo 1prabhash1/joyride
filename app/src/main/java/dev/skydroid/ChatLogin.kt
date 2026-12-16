@@ -14,6 +14,7 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Public-client PKCE. Only the system browser sees the login page. */
 class ChatLogin(context: Context) {
+    private val signedInMessage = context.getString(R.string.signed_in)
     private val store = context.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val client = "app_EMoamEEZ73f0CkXaXp7hrann"
     private val issuer = "https://auth.openai.com"
@@ -76,10 +77,12 @@ class ChatLogin(context: Context) {
                     val code = checkNotNull(uri.getQueryParameter("code"))
                     exchange(mapOf("grant_type" to "authorization_code", "code" to code,
                         "redirect_uri" to callback, "code_verifier" to verifier))
-                    val body = "Signed in. Close this tab and return to Skydroid."
+                    val body = signedInMessage.toByteArray(Charsets.UTF_8)
                     runCatching {
-                        socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nCache-Control: no-store\r\n" +
-                            "Content-Type: text/plain\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body").toByteArray())
+                        val output = socket.getOutputStream()
+                        output.write(("HTTP/1.1 200 OK\r\nCache-Control: no-store\r\n" +
+                            "Content-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: ${body.size}\r\n\r\n").toByteArray())
+                        output.write(body)
                     }
                     return
                 }
