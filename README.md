@@ -1,12 +1,12 @@
 # <img src="docs/icon.svg" width="40" height="40" align="absmiddle" alt=""> Joyride
 
-An experimental port of OpenAI's Skydive to Android. **[Install Here](https://github.com/turtlesoupy/skydroid/releases/latest)**
+An experimental port of OpenAI's Skydive to Android. **[Install Here](https://github.com/fun-incorporated/joyride/releases/latest)**
 
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
 ![The foil pouch, Joy’s greeting, ChatGPT sign-in, app access and Start button](docs/setup.jpg)
 
-[Install the latest APK](https://github.com/turtlesoupy/skydroid/releases/latest) on an ARM64 phone running Android 14 or later. To try changes before release, build this branch with `./gradlew assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk`.
+[Install the latest APK](https://github.com/fun-incorporated/joyride/releases/latest) on an ARM64 phone running Android 14 or later. To try changes before release, build this branch with `./gradlew assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Drag the blue dot across the top of the pouch or tap the package. Meet Joy, the little pointer. Tap through the greeting or let it play.
 2. Sign in with ChatGPT in your browser, then return to Joyride.
