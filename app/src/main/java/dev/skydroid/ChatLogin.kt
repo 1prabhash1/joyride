@@ -14,7 +14,12 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Public-client PKCE. Only the system browser sees the login page. */
 class ChatLogin(context: Context) {
-    private val signedInMessage = context.getString(R.string.signed_in)
+    companion object {
+        const val RETURN_SCHEME = "dev.skydroid.signin"
+    }
+
+    private val returnMessage = context.getString(R.string.return_to_finish)
+    private val declinedMessage = context.getString(R.string.login_cancelled)
     private val store = context.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val client = "app_EMoamEEZ73f0CkXaXp7hrann"
     private val issuer = "https://auth.openai.com"
@@ -40,7 +45,7 @@ class ChatLogin(context: Context) {
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     private fun random() = encode(ByteArray(32).also { SecureRandom().nextBytes(it) })
 
-    fun login(openBrowser: (Uri) -> Unit) {
+    suspend fun login(openBrowser: suspend (Uri) -> Boolean, awaitReturn: suspend () -> Unit) {
         val state = random()
         val verifier = random()
         val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -51,15 +56,24 @@ class ChatLogin(context: Context) {
             "originator" to "skydroid")
         val url = Uri.parse("$issuer/oauth/authorize").buildUpon()
         query.forEach { (k,v) -> url.appendQueryParameter(k,v) }
+        val code = receiveCode(url.build(), state, openBrowser)
+        // Android can block DNS for the whole time the browser is in front.
+        // Close the listener first and hold the one-time code only in memory.
+        awaitReturn()
+        exchange(mapOf("grant_type" to "authorization_code", "code" to code,
+            "redirect_uri" to callback, "code_verifier" to verifier))
+    }
+
+    private suspend fun receiveCode(url: Uri, state: String, openBrowser: suspend (Uri) -> Boolean): String {
         ServerSocket().use { server ->
             server.reuseAddress = true
             server.bind(InetSocketAddress("127.0.0.1", 1455))
             server.soTimeout = 180_000
-            openBrowser(url.build())
+            val autoReturn = openBrowser(url)
             val until = android.os.SystemClock.elapsedRealtime() + server.soTimeout
             while (android.os.SystemClock.elapsedRealtime() < until) {
                 server.soTimeout = (until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1).toInt()
-                server.accept().use { socket ->
+                server.accept().use client@{ socket ->
                     socket.soTimeout = 3000
                     val line = runCatching {
                         val input = socket.getInputStream().buffered()
@@ -70,26 +84,32 @@ class ChatLogin(context: Context) {
                                 append(c.toChar())
                             }
                         }
-                    }.getOrNull() ?: return@use
-                    if (!line.startsWith("GET /auth/callback?")) return@use
+                    }.getOrNull() ?: return@client
+                    if (!line.startsWith("GET /auth/callback?")) return@client
                     val uri = Uri.parse(line.split(" ")[1])
-                    if (uri.getQueryParameter("state") != state) return@use
-                    val code = checkNotNull(uri.getQueryParameter("code"))
-                    exchange(mapOf("grant_type" to "authorization_code", "code" to code,
-                        "redirect_uri" to callback, "code_verifier" to verifier))
-                    val body = signedInMessage.toByteArray(Charsets.UTF_8)
+                    if (uri.getQueryParameter("state") != state) return@client
+                    val code = uri.getQueryParameter("code")?.takeIf {
+                        it.isNotBlank() && uri.getQueryParameter("error") == null
+                    }
+                    val body = (if (code != null) returnMessage else declinedMessage).toByteArray(Charsets.UTF_8)
                     runCatching {
                         val output = socket.getOutputStream()
-                        output.write(("HTTP/1.1 200 OK\r\nCache-Control: no-store\r\n" +
+                        // The Auth Tab consumes this fixed redirect only to close itself.
+                        // Never forward the callback parameters to another URI.
+                        val status = if (autoReturn) "302 Found\r\nLocation: $RETURN_SCHEME://complete" else "200 OK"
+                        output.write(("HTTP/1.1 $status\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n" +
                             "Content-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: ${body.size}\r\n\r\n").toByteArray())
                         output.write(body)
                     }
-                    return
+                    return code ?: throw Denied()
                 }
             }
             error("Sign-in expired")
         }
     }
+
+    class Denied : Exception()
+    class ExchangeFailed(val status: Int) : Exception()
 
     fun access(refresh: Boolean): String {
         val data = Base64.decode(store.getString("session", ""), Base64.NO_WRAP)
@@ -112,7 +132,8 @@ class ChatLogin(context: Context) {
             request.setRequestProperty("Content-Type","application/x-www-form-urlencoded")
             val body = (fields + ("client_id" to client)).entries.joinToString("&") { (k,v) -> "$k=${Uri.encode(v)}" }
             request.outputStream.use { it.write(body.toByteArray()) }
-            check(request.responseCode == 200)
+            val status = request.responseCode
+            if (status != 200) throw ExchangeFailed(status)
             val result = request.inputStream.use { JSONObject(String(it.readNBytes(131072))) }
             val access = result.getString("access_token")
             val auth = JSONObject().put("access_token", access)

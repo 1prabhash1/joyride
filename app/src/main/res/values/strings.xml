@@ -25,6 +25,7 @@
     <string name="start_voice">Start Joyride with voice</string>
     <string name="stop_session">Stop Joyride</string>
     <string name="session_active">Joyride is active</string>
-    <string name="signed_in">Signed in. Close this tab and return to Joyride.</string>
+    <string name="return_to_finish">Return to Joyride to finish signing in. You can close this tab.</string>
+    <string name="login_cancelled">Sign-in didn’t complete. Return to Joyride to try again.</string>
     <string name="pill_timeout">Max session length hit</string>
 </resources>

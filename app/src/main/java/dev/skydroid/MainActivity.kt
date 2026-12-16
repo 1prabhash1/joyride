@@ -2,7 +2,6 @@ package dev.skydroid
 
 import android.Manifest
 import android.animation.ValueAnimator
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
 import android.content.pm.ApplicationInfo
@@ -22,13 +21,21 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.activity.ComponentActivity
+import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
 import dev.skydroid.art.*
 import dev.skydroid.skydive.SkydiveForeground
 import dev.skydroid.skydive.SkydiveWindows
 import kotlinx.coroutines.*
-import java.lang.ref.WeakReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import java.net.UnknownHostException
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
+    // Only the state-checked loopback request can authenticate the user.
+    private val authTab = AuthTabIntent.registerActivityResultLauncher(this) {}
     private enum class Page { WELCOME, SIGN_IN, ACCESS, HOME }
     private val login by lazy { ChatLogin(applicationContext) }
     private val setup by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
@@ -160,7 +167,8 @@ class MainActivity : Activity() {
         when (val view = current) {
             is SetupView -> if (page == Page.SIGN_IN) {
                 val title = "I'm powered by ChatGPT"
-                if (signing) view.show(title, "Finish sign-in in your browser, then return here.",
+                if (finishingLogin) view.show(title, getString(R.string.sharing_notice), "Finishing sign-in…", busy = true)
+                else if (signing) view.show(title, "Finish sign-in in your browser, then return here.",
                     if (browserUrl == null) "Opening sign-in…" else "Continue sign-in", busy = browserUrl == null)
                 else view.show(title,
                     signInError ?: getString(R.string.sharing_notice),
@@ -173,7 +181,7 @@ class MainActivity : Activity() {
                     "Enable app access", canSkip = true)
             }
             is HomeView -> {
-                if (controlsWait.deadline != 0L && visible?.get() === this) {
+                if (controlsWait.deadline != 0L && visible.value === this) {
                     main.removeCallbacks(reconnectTimeout)
                     when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
                         ControlsWait.Result.ENABLE -> return show(Page.ACCESS)
@@ -186,7 +194,7 @@ class MainActivity : Activity() {
                         ControlsWait.Result.IDLE -> Unit
                     }
                 }
-                if (!widgetStart && !live && !pendingStart && message.isEmpty() && visible?.get() === this) {
+                if (!widgetStart && !live && !pendingStart && message.isEmpty() && visible.value === this) {
                     offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
                 }
                 val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
@@ -203,11 +211,31 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openSignIn(uri: Uri): Boolean {
+        val browser = CustomTabsClient.getPackageName(this, null)
+        if (browser != null && CustomTabsClient.isAuthTabSupported(this, browser)) {
+            val tab = AuthTabIntent.Builder().build()
+            tab.intent.setPackage(browser)
+            try {
+                tab.launch(authTab, uri, ChatLogin.RETURN_SCHEME)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // The browser may have changed since the capability check.
+            }
+        }
+        startActivity(Intent(Intent.ACTION_VIEW, uri))
+        return false
+    }
+
     private fun signIn() {
         if (login.signedIn) return show(Page.ACCESS)
         awaitingLogin = true
         if (signing) {
-            browserUrl?.let(::browse)
+            try {
+                browserUrl?.let { openSignIn(it) }
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "A web browser is required.", Toast.LENGTH_LONG).show()
+            }
             return
         }
         signing = true
@@ -216,17 +244,37 @@ class MainActivity : Activity() {
         val app = applicationContext
         val auth = login
         loginScope.launch {
-            val ok = runCatching {
-                auth.login { uri ->
-                    browserUrl = uri
-                    app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            }.isSuccess
+            val failure = runCatching {
+                auth.login(openBrowser = { uri ->
+                    withContext(Dispatchers.Main) {
+                        browserUrl = uri
+                        awaitActivity().openSignIn(uri)
+                    }
+                }, awaitReturn = {
+                    withContext(Dispatchers.Main) {
+                        browserUrl = null
+                        finishingLogin = true
+                        visible.value?.refresh()
+                        awaitActivity()
+                        Unit
+                    }
+                })
+            }.exceptionOrNull()
             withContext(Dispatchers.Main) {
                 signing = false
+                finishingLogin = false
                 browserUrl = null
-                signInError = if (ok) null else "Sign-in didn’t finish. Check your browser and try again."
-                visible?.get()?.refresh()
+                signInError = when (failure) {
+                    null -> null
+                    is ActivityNotFoundException -> "A web browser is required."
+                    is ChatLogin.Denied -> "Sign-in didn’t complete. Try again."
+                    is UnknownHostException -> "Couldn’t reach OpenAI. Check your connection and try again."
+                    is TimeoutCancellationException, is java.net.SocketTimeoutException -> "Sign-in timed out. Try again."
+                    is ChatLogin.ExchangeFailed -> "OpenAI couldn’t complete sign-in (HTTP ${failure.status}). Try again."
+                    else -> "Sign-in didn’t finish. Check your browser and try again."
+                }
+                if (failure != null) android.util.Log.w("Joyride", "Sign-in failed: " + failure.javaClass.simpleName)
+                visible.value?.refresh()
             }
         }
     }
@@ -315,7 +363,7 @@ class MainActivity : Activity() {
         startActivityForResult(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()), SCREEN)
     }
 
-    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, names, grants)
         if (code != MICROPHONE || !pendingStart) return
         if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
@@ -349,7 +397,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        visible = WeakReference(this)
+        visible.value = this
         refresh()
         if (widgetStart) {
             widgetStart = false
@@ -364,7 +412,7 @@ class MainActivity : Activity() {
         main.removeCallbacks(reconnectTimeout)
         popup?.dismiss()
         offerWidget = false
-        visible = null
+        visible.compareAndSet(this, null)
         super.onPause()
     }
 
@@ -381,16 +429,20 @@ class MainActivity : Activity() {
 
         private const val MICROPHONE = 1
         private const val SCREEN = 2
-        private var visible: WeakReference<MainActivity>? = null
+        private val visible = MutableStateFlow<MainActivity?>(null)
         private val loginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("ChatGPT sign-in"))
+        private const val RETURN_TIMEOUT_MS = 180_000L
+        private suspend fun awaitActivity() = withTimeout(RETURN_TIMEOUT_MS) { visible.filterNotNull().first() }
+
+        private var finishingLogin = false
         private var signing = false
-        @Volatile private var browserUrl: Uri? = null
+        private var browserUrl: Uri? = null
         private var signInError: String? = null
         private var message = ""
 
         fun update(text: String? = null) {
             if (text != null) message = text
-            visible?.get()?.refresh()
+            visible.value?.refresh()
         }
     }
 }
