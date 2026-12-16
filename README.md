@@ -4,11 +4,19 @@ An experimental port of OpenAI's Skydive to Android. **[Install Here](https://gi
 
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
-<img src="docs/skydroid.gif" width="300" alt="A typed task asks Skydroid to open fun.inc in Chrome. The cursor points to Robloquake and a blue circle appears around it.">
+![The foil pouch, Skydroid’s greeting, ChatGPT sign-in, app access and Start button](docs/setup.jpg)
 
-[Install the latest APK](https://github.com/turtlesoupy/skydroid/releases/latest) on an ARM64 phone running Android 14 or later. Sign in with ChatGPT and enable **Skydroid controls** in Accessibility. Tap **Start** and tell it what to do.
+[Install the latest APK](https://github.com/turtlesoupy/skydroid/releases/latest) on an ARM64 phone running Android 14 or later. To try changes before release, build this branch with `./gradlew assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk`.
+
+1. Drag the blue dot across the top of the pouch or tap the package. Tap through the greeting or let it play.
+2. Sign in with ChatGPT in your browser, then return to Skydroid.
+3. Turn on **Skydroid controls** in Android’s Accessibility settings or choose **Skip for now**. If you skip, Skydroid asks again when you start a session.
+
+Tap **Start** for voice. Hold it to type a task, manage app access, replay setup, or sign out. To start from the home screen, open your launcher’s widget picker and add **Skydroid → Start Skydroid** (1×1). Both entry points use Android’s microphone and screen-sharing prompts.
 
 Skydroid streams your screen and optional microphone audio to ChatGPT over WebRTC. Android Accessibility lets it tap, swipe, type, and draw over apps. Access stays enabled until you turn it off in Settings.
+
+[Watch a typed task in Chrome on v0.1.5](docs/skydroid.gif).
 
 ## Develop
 
@@ -30,4 +38,4 @@ Run `./scripts/release.sh` to test, sign, and verify. Attach `skydroid.apk` and 
 
 ---
 
-[MIT License](LICENSE). Made by [fun.inc](https://fun.inc). Not affiliated with OpenAI.
+[MIT License](LICENSE). The [nOS setup artwork and animation](app/src/main/java/dev/skydroid/art) are adapted under [Apache 2.0](app/src/main/assets/licenses/nos-setup.txt). Made by [fun.inc](https://fun.inc). Not affiliated with OpenAI.

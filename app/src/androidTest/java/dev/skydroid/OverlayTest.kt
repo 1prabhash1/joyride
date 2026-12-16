@@ -15,6 +15,28 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class OverlayTest {
+    @Test fun cursorPivotsOnTheTouchAndFlipsAtScreenEdges() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val pointer = SkydivePointer(activity)
+                val size = View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)
+                pointer.measure(size, size)
+                pointer.layout(0, 0, 800, 800)
+                val cursor = pointer.getChildAt(1)
+                for (x in listOf(10f, 790f)) for (y in listOf(10f, 790f)) {
+                    pointer.point(x, y)
+                    assertEquals(x, cursor.x + cursor.pivotX, .001f)
+                    assertEquals(y, cursor.y + cursor.pivotY, .001f)
+                    assertEquals(x > 400, cursor.scaleX < 0)
+                    assertEquals(y > 400, cursor.scaleY < 0)
+                    assertEquals(1f, cursor.alpha, 0f)
+                    pointer.clear()
+                    assertEquals(0f, cursor.alpha, 0f)
+                }
+            }
+        }
+    }
+
     @Test fun inkUsesTheEntireCapturedFrameIncludingSystemBars() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->

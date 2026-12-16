@@ -1,16 +1,23 @@
 <resources>
     <string name="app_name" translatable="false">Skydroid</string>
+    <string name="widget_name">Start Skydroid</string>
+    <string name="widget_description">Start a voice session with Skydroid.</string>
     <string name="stop">Stop</string>
     <string name="connecting">Connecting</string>
     <string name="listening">Listening</string>
     <string name="working">Working</string>
     <string name="clear_marks">Clear annotations</string>
     <string name="access">During a session, Skydroid reads the focused window, taps, swipes and edits text on your behalf. Screen sharing starts separately. Tap Stop to end control.</string>
-    <style name="App" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F5F6FA</item>
-        <item name="android:colorAccent">#3156DB</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+    <style name="OptionsDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_panel</item>
+        <item name="android:colorAccent">#67B3FF</item>
+    </style>
+    <style name="App" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#459DFF</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/OptionsDialog</item>
         <item name="android:fontFamily">sans</item>
     </style>
 </resources>

@@ -9,6 +9,8 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ImageView
+import dev.skydroid.R
 import kotlin.math.roundToInt
 
 /** A transient message below Stop. Replacing the message starts a fresh reading interval. */
@@ -35,12 +37,9 @@ internal class SkydiveAnnouncement(context: Context, private val durationMs: Lon
             setStroke(dp(1), 0x40ffffff)
         }
         setPadding(dp(13), dp(12), dp(17), dp(12))
-        addView(TextView(context).apply {
-            text = "✦"
-            gravity = Gravity.CENTER
-            textSize = 19f
-            includeFontPadding = false
-            setTextColor(0xffffd644.toInt())
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.cursor)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }, dp(24), dp(24))
         addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
     }

@@ -1,0 +1,341 @@
+// Adapted for Skydroid from nOS setup. Copyright 2026 Fun Limited Liability Company.
+// SPDX-License-Identifier: Apache-2.0
+package dev.skydroid.art
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.text.LineBreaker
+import android.view.Gravity
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.animation.OvershootInterpolator
+import android.widget.*
+import dev.skydroid.R
+import kotlin.math.roundToInt
+
+internal fun Context.dp(value: Int) = (resources.displayMetrics.density * value).roundToInt()
+private val ink = 0xffe6e6e6.toInt()
+private val muted = 0xffa1a1a6.toInt()
+
+private fun Context.label(words: String, size: Int = 15, color: Int = muted, weight: Int = 500) =
+    TextView(this).apply {
+        text = words
+        textSize = size.toFloat()
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        setTextColor(color)
+        setLineSpacing(dp(2).toFloat(), 1f)
+        typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+        breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
+    }
+
+private fun Context.title(words: String) = label(words, 24, ink).apply {
+    letterSpacing = -.008f
+    isAccessibilityHeading = true
+    minimumHeight = lineHeight
+}
+
+private fun Context.pill(words: String, primary: Boolean = true, tap: () -> Unit) =
+    object : Button(this) {
+        override fun setPressed(pressed: Boolean) {
+            super.setPressed(pressed)
+            val scale = if (pressed) .97f else 1f
+            animate().scaleX(scale).scaleY(scale).alpha(if (pressed) .85f else 1f)
+                .setInterpolator(if (pressed) null else OvershootInterpolator())
+                .setDuration(if (pressed) 80 else 200).start()
+        }
+    }.apply {
+        text = words
+        isAllCaps = false
+        textSize = 17f
+        letterSpacing = 0f
+        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+        minimumHeight = dp(60)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        filterTouchesWhenObscured = true
+        stateListAnimator = null
+        setTextColor(if (primary) Color.BLACK else ink)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(100).toFloat()
+            setColor(if (primary) Color.WHITE else 0xff262626.toInt())
+        }
+        setOnClickListener { tap() }
+    }
+
+private fun Context.supportsArt() =
+    getSystemService(ActivityManager::class.java)!!.deviceConfigurationInfo.reqGlEsVersion >= 0x30000
+
+private fun Context.still() = ImageView(this).apply {
+    setImageResource(R.drawable.cursor)
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
+/** Keep the pouch, floor and landing point fixed while the three measured paragraphs fade in. */
+internal class WelcomeView(context: Context, opened: Boolean, private val next: () -> Unit) :
+    LinearLayout(context), SkyView.Listener {
+    private val lines = listOf("Hi, I’m Skydroid.", "I can tap, swipe, and type in your apps.", "Let’s get set up.")
+        .map { context.title(it).apply {
+            visibility = INVISIBLE
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        } }
+    private val copy = LinearLayout(context).apply {
+        orientation = VERTICAL
+        setPadding(context.dp(20), 0, context.dp(20), 0)
+        lines.forEachIndexed { i, line ->
+            addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                if (i > 0) topMargin = context.dp(24)
+            })
+        }
+    }
+    private val words = ScrollView(context).apply {
+        visibility = INVISIBLE
+        addView(copy)
+    }
+    private val hint = context.label("Drag the blue dot to open the package")
+    private val action = context.pill("Next") { depart() }.apply { visibility = INVISIBLE }
+    private val still = context.still()
+    private var art: SkyView? = null
+    private var ready = false
+    private var leaving = false
+    private val finish = Runnable { if (isAttachedToWindow && leaving) next() }
+    var unwrapped = opened
+        private set
+
+    private val stage = object : FrameLayout(context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val gap = minOf(height / 10, context.dp(37))
+            val y = maxOf(height / 4 + gap, minOf((this@WelcomeView.height - lines[0].lineHeight) / 2,
+                height - copy.height - gap))
+            words.layout(0, y, width, minOf(height - context.dp(10), y + copy.height))
+            val size = minOf(context.dp(179), width / 2, y - gap)
+            val bottom = y - gap
+            art?.position(bottom - size * .5f, size.toFloat())
+            val x = (width - size) / 2
+            still.layout(x, bottom - size, x + size, bottom)
+        }
+    }
+
+    init {
+        orientation = VERTICAL
+        addView(stage, LayoutParams(MATCH_PARENT, context.dp(180), 1f))
+        val foot = FrameLayout(context)
+        val side = context.dp(30)
+        foot.setPadding(side, 0, side, context.dp(24))
+        foot.addView(hint, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        foot.addView(action, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        addView(foot, MATCH_PARENT, WRAP_CONTENT)
+        stage.addView(words, MATCH_PARENT, MATCH_PARENT)
+        if (context.supportsArt()) {
+            val surface = SkyView(context, SkyView.Scene.WELCOME, this)
+            art = surface
+            stage.addView(surface, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            hint.setOnClickListener { surface.performClick() }
+            if (opened) surface.rest()
+        } else failed()
+        for (target in listOf(stage, copy)) {
+            target.setOnClickListener { if (ready) depart() else art?.advanceIntro() }
+            target.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
+    override fun failed() {
+        art?.let(stage::removeView)
+        art = null
+        stage.addView(still, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        unwrapped = true
+        reveal(UnwrapMotion.READ)
+        if (leaving) finish.run()
+    }
+
+    override fun progress(motion: UnwrapMotion) {
+        if (!unwrapped) {
+            unwrapped = true
+            hint.animate().alpha(0f).setDuration(210).start()
+        }
+        if (motion.leaving()) {
+            words.alpha = 1 - UnwrapMotion.ease(0f, .235f, motion.exitTime())
+            action.alpha = 1 - UnwrapMotion.ease(0f, .19f, motion.exitTime())
+            if (motion.done()) post(finish)
+        } else if (motion.introTime() >= 0) reveal(motion.introTime())
+    }
+
+    private fun reveal(ms: Float) {
+        fun fade(v: View, cue: Float) {
+            v.alpha = UnwrapMotion.ease(cue, cue + SetupTokens.REVEAL_MS, ms)
+            if (v.alpha > 0) v.visibility = VISIBLE
+        }
+        hint.visibility = INVISIBLE
+        words.visibility = VISIBLE
+        fade(lines[0], UnwrapMotion.HI)
+        fade(lines[1], UnwrapMotion.HEART)
+        fade(lines[2], UnwrapMotion.PROMPT)
+        fade(action, UnwrapMotion.BUTTON)
+        ready = ms >= UnwrapMotion.BUTTON
+    }
+
+    private fun depart() {
+        if (!ready || leaving) return
+        leaving = true
+        val surface = art ?: return next()
+        postDelayed(finish, SetupTokens.EXIT_MS.toLong() + 500)
+        surface.depart()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(finish)
+        super.onDetachedFromWindow()
+    }
+}
+
+private fun Context.illustration(scene: SkyView.Scene) = FrameLayout(this).apply {
+    fun fallback() {
+        removeAllViews()
+        if (scene == SkyView.Scene.HOME) setBackgroundResource(R.drawable.widget_button)
+        val size = dp(if (scene == SkyView.Scene.HOME) 104 else 150)
+        val gravity = if (scene == SkyView.Scene.HOME) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+        addView(still(), FrameLayout.LayoutParams(size, size, gravity).apply {
+            if (scene == SkyView.Scene.HOME) topMargin = dp(32)
+        })
+    }
+    if (supportsArt()) {
+        addView(SkyView(context, scene, object : SkyView.Listener {
+            override fun progress(motion: UnwrapMotion) {}
+            override fun failed() = fallback()
+        }), MATCH_PARENT, MATCH_PARENT)
+    } else fallback()
+}
+
+/** The two account and access steps share nOS's title, interactive stage and footer. */
+internal class SetupView(
+    context: Context, access: Boolean, back: () -> Unit, primary: () -> Unit, skip: () -> Unit
+) : LinearLayout(context) {
+    private val heading = context.title("")
+    private val detail = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val action = context.pill("", tap = primary)
+    private val later = context.pill("Skip for now", false, skip)
+
+    init {
+        orientation = VERTICAL
+        val side = context.dp(30)
+        setPadding(side, context.dp(4), side, context.dp(12))
+        addView(ImageButton(context).apply {
+            setImageResource(R.drawable.back)
+            contentDescription = "Back"
+            background = null
+            setOnClickListener { back() }
+        }, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = -context.dp(18) })
+        addView(heading, MATCH_PARENT, WRAP_CONTENT)
+        val kind = if (access) SkyView.Scene.ACCESS else SkyView.Scene.SIGN_IN
+        val center = object : FrameLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                val side = minOf(context.dp(280), measuredWidth, measuredHeight)
+                val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)
+                getChildAt(0).measure(exact, exact)
+            }
+        }
+        center.addView(context.illustration(kind), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+        addView(center, LayoutParams(MATCH_PARENT, context.dp(180), 1f))
+        addView(detail, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = context.dp(20) })
+        addView(action, MATCH_PARENT, WRAP_CONTENT)
+        addView(later, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
+    }
+
+    fun show(title: String, body: String, button: String, canSkip: Boolean = false, busy: Boolean = false) {
+        heading.text = title
+        detail.text = body
+        action.text = button
+        action.isEnabled = !busy
+        action.alpha = if (busy) .6f else 1f
+        later.visibility = if (canSkip) VISIBLE else GONE
+    }
+}
+
+internal class HomeView(context: Context, start: () -> Unit, options: () -> Unit, discord: () -> Unit) :
+    FrameLayout(context) {
+    private val art = context.illustration(SkyView.Scene.HOME)
+    private val control = FrameLayout(context)
+    private val footer = LinearLayout(context)
+    private val status = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val button = object : Button(context) {
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            if (isLongClickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction(
+                AccessibilityNodeInfo.ACTION_LONG_CLICK, "More options"))
+        }
+
+        override fun setPressed(pressed: Boolean) {
+            super.setPressed(pressed)
+            val scale = if (pressed) .94f else 1f
+            (parent as? View)?.animate()?.scaleX(scale)?.scaleY(scale)
+                ?.setInterpolator(if (pressed) null else OvershootInterpolator())
+                ?.setDuration(if (pressed) 80 else 240)?.start()
+        }
+    }.apply {
+        background = null
+        isAllCaps = false
+        letterSpacing = -.02f
+        includeFontPadding = false
+        stateListAnimator = null
+        setTextColor(Color.WHITE)
+        textSize = 23f
+        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+        setPadding(0, 0, 0, context.dp(32))
+        filterTouchesWhenObscured = true
+        setOnClickListener { start() }
+        setOnLongClickListener { options(); true }
+    }
+
+    init {
+        val size = context.dp(204)
+        control.addView(art, MATCH_PARENT, MATCH_PARENT)
+        control.addView(button, MATCH_PARENT, MATCH_PARENT)
+        addView(control, LayoutParams(size, size, Gravity.CENTER))
+        status.setPadding(context.dp(20), 0, context.dp(20), 0)
+        addView(status, MATCH_PARENT, WRAP_CONTENT)
+        footer.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(context.dp(16), 0, context.dp(16), context.dp(24))
+            addView(context.label("Join our Discord", 15, ink, 600).apply {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.external, 0)
+                compoundDrawablePadding = context.dp(4)
+                minimumHeight = context.dp(48)
+                setOnClickListener { discord() }
+            }, WRAP_CONTENT, WRAP_CONTENT)
+            addView(context.label("Made by nOS · Not affiliated with OpenAI", 13))
+        }
+        addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+    }
+
+    // Keep the button centered unless the footer or a multi-line error would overlap it.
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        super.onMeasure(widthSpec, heightSpec)
+        val required = control.measuredHeight + status.measuredHeight + footer.measuredHeight + context.dp(56)
+        if (measuredHeight < required) super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(required, MeasureSpec.EXACTLY))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val room = footer.top - status.measuredHeight - context.dp(32)
+        control.offsetTopAndBottom(minOf(0, room - control.bottom))
+        status.offsetTopAndBottom(control.bottom + context.dp(16) - status.top)
+    }
+
+    fun show(live: Boolean, pending: Boolean, message: String) {
+        (art.getChildAt(0) as? SkyView)?.setLive(live)
+        button.text = if (live) "Stop" else "Start"
+        button.contentDescription = if (live) "Stop Skydroid" else "Start Skydroid with voice"
+        button.isEnabled = live || !pending
+        button.isLongClickable = !live && !pending
+        status.text = message
+        status.visibility = if (message.isEmpty()) GONE else VISIBLE
+    }
+}

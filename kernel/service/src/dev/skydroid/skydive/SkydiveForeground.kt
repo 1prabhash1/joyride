@@ -54,10 +54,10 @@ class SkydiveForeground : android.app.Service() {
         if (access == null || task == null || projection == null) { stopSelf(); return START_NOT_STICKY }
         ax = access
         val manager = getSystemService(NotificationManager::class.java)!!
-        manager.createNotificationChannel(NotificationChannel("session", "Skydive", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel("session", "Skydroid", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        val note = Notification.Builder(this, "session").setSmallIcon(R.drawable.icon)
-            .setContentTitle("Skydive is active").setContentText("Tap to stop sharing and control")
+        val note = Notification.Builder(this, "session").setSmallIcon(R.drawable.notification_cursor)
+            .setContentTitle("Skydroid is active").setContentText("Tap to stop sharing and control")
             .setContentIntent(stop).setOngoing(true).build()
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
@@ -82,6 +82,7 @@ class SkydiveForeground : android.app.Service() {
         if (active !== this) return
         main.removeCallbacks(deadline)
         controls?.connected(voice)
+        MainActivity.update(getString(if (voice) R.string.listening else R.string.working))
         observe()
         Log.i("Skydroid", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
@@ -162,7 +163,7 @@ class SkydiveForeground : android.app.Service() {
         unregisterReceiver(locked)
         peer?.close()
         controls?.close()
-        MainActivity.update(message)
+        MainActivity.update(if (message == "Session ended") "" else message)
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         Log.i("Skydroid", "$message · $count usable frames · peak $peak in one second")
         stopForeground(STOP_FOREGROUND_REMOVE)

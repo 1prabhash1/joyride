@@ -6,6 +6,7 @@ import android.graphics.drawable.InsetDrawable
 import android.view.*
 import android.view.WindowManager.LayoutParams.*
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ProgressBar
@@ -82,6 +83,10 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
             setStroke(dp(1), 0x55ffffff)
         }, 0, dp(6), 0, dp(6))
         setPadding(dp(14), dp(6), dp(15), dp(6))
+        addView(ImageView(ax).apply {
+            setImageResource(R.drawable.cursor)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
         addView(FrameLayout(ax).apply {
             addView(meter, MATCH_PARENT, MATCH_PARENT)
             addView(connecting, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER_VERTICAL or Gravity.START))

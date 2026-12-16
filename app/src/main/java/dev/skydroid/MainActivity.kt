@@ -2,312 +2,361 @@ package dev.skydroid
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.*
 import android.content.pm.PackageManager
-import android.graphics.*
-import android.graphics.drawable.GradientDrawable
-import android.media.projection.*
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputFilter
 import android.view.*
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.*
-import dev.skydroid.skydive.*
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import dev.skydroid.art.*
+import dev.skydroid.skydive.SkydiveForeground
+import dev.skydroid.skydive.SkydiveWindows
 import kotlinx.coroutines.*
 import java.lang.ref.WeakReference
 
 class MainActivity : Activity() {
+    private enum class Page { WELCOME, SIGN_IN, ACCESS, HOME }
     private val login by lazy { ChatLogin(applicationContext) }
-    private lateinit var account: Button
-    private lateinit var permission: Button
-    private lateinit var accessHelp: TextView
-    private lateinit var start: Button
-    private lateinit var modes: RadioGroup
-    private lateinit var voiceMode: RadioButton
-    private lateinit var textMode: RadioButton
-    private lateinit var prompt: EditText
-    private lateinit var status: TextView
+    private val setup by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
+    private val live get() = SkydiveForeground.active != null
+    private val access get() = SkydiveWindows.instance != null
+    private val back = OnBackInvokedCallback { goBack() }
+    private lateinit var container: ScrollView
+    private lateinit var page: Page
+    private var unwrapped = false
+    private var awaitingLogin = false
+    private var awaitingAccess = false
+    private var fromHome = false
+    private var widgetStart = false
     private var pending: String? = null
-    private val typing get() = textMode.isChecked
-    private val dp get() = resources.displayMetrics.density
-    private fun px(n: Int) = (n * dp).toInt()
-    private val blue = 0xff3156db.toInt()
-    private val navy = 0xff141b33.toInt()
-    private fun background(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = px(radius).toFloat()
-    }
+    private var draft = ""
+    private var dialog: AlertDialog? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        container = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
             setOnApplyWindowInsetsListener { v, insets ->
-                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
-                v.setPadding(px(24), safe.top + px(36), px(24), safe.bottom + px(20))
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or
+                    WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                val pad = ((windowManager.currentWindowMetrics.bounds.width() - safe.left - safe.right - dp(520)) / 2).coerceAtLeast(0)
+                v.setPadding(safe.left + pad, safe.top, safe.right + pad, safe.bottom)
                 insets
             }
         }
-        fun add(v: View, margin: Int = 0, h: Int = -2) {
-            page.addView(v, LinearLayout.LayoutParams(-1, if (h > 0) px(h) else h).apply { topMargin = px(margin) })
-        }
-        fun label(value: String, size: Int, margin: Int, color: Int = navy) =
-            TextView(this).apply {
-                text = value
-                textSize = size.toFloat()
-                setTextColor(color)
-                breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
-                add(this, margin)
-            }
-        fun button(value: String, primary: Boolean = false, click: () -> Unit) = Button(this).apply {
-            text = value
-            isAllCaps = false
-            textSize = 16f
-            background = background(if (primary) blue else Color.WHITE, 28)
-            setTextColor(if (primary) Color.WHITE else blue)
-            filterTouchesWhenObscured = true
-            setOnClickListener { click() }
-            minimumHeight = px(if (primary) 60 else 54)
-            setPadding(px(16), px(12), px(16), px(12))
-            add(this, if (primary) 20 else 10)
-        }
-        add(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(ImageView(context).apply {
-                background = background(blue, 11)
-                clipToOutline = true
-                setImageResource(R.drawable.icon)
-            }, px(42), px(42))
-            addView(TextView(context).apply {
-                text = getString(R.string.app_name)
-                textSize = 40f
-                letterSpacing = -.04f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(navy)
-                isAccessibilityHeading = true
-                setPaddingRelative(px(12), 0, 0, 0)
-            })
+        setContentView(container)
+        unwrapped = state?.getBoolean("unwrapped") == true
+        awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
+        awaitingAccess = state?.getBoolean("awaitingAccess") == true
+        fromHome = state?.getBoolean("fromHome") == true
+        pending = state?.getString("pending")
+        draft = state?.getString("draft").orEmpty()
+        widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
+        val saved = state?.getString("page")?.let(Page::valueOf)
+        show(when {
+            live -> Page.HOME
+            saved != null -> saved
+            !setup.getBoolean("welcomed", false) -> Page.WELCOME
+            !login.signedIn -> Page.SIGN_IN
+            !setup.getBoolean("finished", false) -> Page.ACCESS
+            else -> Page.HOME
         })
-        label("Control your phone by voice or text using OpenAI’s Skydive.", 18, 10)
-        add(Space(this), h = 12)
-        account = button("") {
-            if (login.signedIn) {
-                login.signOut()
-                message = ""
-                refresh()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("page", page.name)
+        out.putBoolean("unwrapped", (container.getChildAt(0) as? WelcomeView)?.unwrapped ?: unwrapped)
+        out.putBoolean("awaitingLogin", awaitingLogin)
+        out.putBoolean("awaitingAccess", awaitingAccess)
+        out.putBoolean("fromHome", fromHome)
+        out.putBoolean("widgetStart", widgetStart)
+        out.putString("pending", pending)
+        out.putString("draft", draft)
+    }
+
+    private fun show(next: Page) {
+        if (::page.isInitialized && page == next) return
+        page = next
+        container.removeAllViews()
+        val screen = when (next) {
+            Page.WELCOME -> WelcomeView(this, unwrapped) {
+                unwrapped = true
+                setup.edit().putBoolean("welcomed", true).apply()
+                show(Page.SIGN_IN)
+            }
+            Page.SIGN_IN -> SetupView(this, false, ::goBack, ::signIn) {}
+            Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
+            Page.HOME -> HomeView(this, {
+                if (live) SkydiveForeground.active?.end() else start("")
+            }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
+        }
+        container.addView(screen, MATCH_PARENT, MATCH_PARENT)
+        container.scrollTo(0, 0)
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
+        if (next == Page.SIGN_IN || next == Page.ACCESS)
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+        refresh()
+    }
+
+    private fun goBack() {
+        when (page) {
+            Page.SIGN_IN -> { unwrapped = true; show(Page.WELCOME) }
+            Page.ACCESS -> {
+                awaitingAccess = false
+                pending = null
+                if (fromHome) skip() else show(Page.SIGN_IN)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun refresh() {
+        if (page == Page.SIGN_IN && awaitingLogin && login.signedIn) {
+            awaitingLogin = false
+            return show(Page.ACCESS)
+        }
+        if (page == Page.ACCESS && awaitingAccess && access) return finishSetup()
+        if ((page == Page.ACCESS || page == Page.HOME) && !login.signedIn && !live) {
+            pending = null
+            return show(Page.SIGN_IN)
+        }
+        when (val view = container.getChildAt(0)) {
+            is SetupView -> if (page == Page.SIGN_IN) {
+                when {
+                    login.signedIn -> view.show("ChatGPT is connected",
+                        "Skydroid uses your ChatGPT account.", "Continue")
+                    signing -> view.show("Sign in with ChatGPT",
+                        "Finish sign-in in your browser, then return here.",
+                        if (browserUrl == null) "Opening sign-in…" else "Continue sign-in", busy = browserUrl == null)
+                    else -> view.show("Connect your\nChatGPT account",
+                        signInError ?: "During a session, Skydroid shares your screen with ChatGPT. Voice sessions also share microphone audio.",
+                        "Sign in with ChatGPT")
+                }
+            } else if (access) {
+                view.show("App access is on", "You can turn off Skydroid controls in Accessibility at any time.", "Continue")
             } else {
-                signing = true
-                message = "Finish sign-in in your browser, then return here."
-                refresh()
-                val app = applicationContext
-                val auth = login
-                loginScope.launch {
-                    val ok = runCatching {
-                        auth.login { uri -> app.startActivity(Intent(Intent.ACTION_VIEW, uri)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }.isSuccess
-                    withContext(Dispatchers.Main) {
-                        signing = false
-                        message = if (ok) "Signed in with ChatGPT." else "Sign-in didn’t finish. Try again."
-                        visible?.get()?.refresh()
+                view.show("Let Skydroid\nuse your apps",
+                    "In Accessibility, turn on Skydroid controls. This lets Skydroid read the active window, tap, swipe, and type during a session.",
+                    "Enable app access", canSkip = true)
+            }
+            is HomeView -> view.show(live, pending != null, message)
+        }
+    }
+
+    private fun browse(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "A web browser is required.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun signIn() {
+        if (login.signedIn) return show(Page.ACCESS)
+        awaitingLogin = true
+        if (signing) {
+            browserUrl?.let(::browse)
+            return
+        }
+        signing = true
+        signInError = null
+        refresh()
+        val app = applicationContext
+        val auth = login
+        loginScope.launch {
+            val ok = runCatching {
+                auth.login { uri ->
+                    browserUrl = uri
+                    app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }.isSuccess
+            withContext(Dispatchers.Main) {
+                signing = false
+                browserUrl = null
+                signInError = if (ok) null else "Sign-in didn’t finish. Check your browser and try again."
+                visible?.get()?.refresh()
+            }
+        }
+    }
+
+    private fun enableAccess() {
+        if (access) return finishSetup()
+        awaitingAccess = true
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Open Accessibility in Android Settings.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun skip() {
+        pending = null
+        finishSetup()
+    }
+
+    private fun finishSetup() {
+        awaitingAccess = false
+        fromHome = false
+        setup.edit().putBoolean("finished", true).apply()
+        val task = pending
+        pending = null
+        show(Page.HOME)
+        if (task != null) start(task)
+    }
+
+    private fun options() {
+        if (live || pending != null) return
+        dialog = AlertDialog.Builder(this)
+            .setItems(arrayOf("Type a task", "App access", "Replay setup", "Sign out")) { _, which ->
+                when (which) {
+                    0 -> typeTask()
+                    1 -> { fromHome = true; show(Page.ACCESS) }
+                    2 -> { unwrapped = false; show(Page.WELCOME) }
+                    3 -> {
+                        login.signOut()
+                        setup.edit().remove("finished").apply()
+                        message = ""
+                        draft = ""
+                        show(Page.SIGN_IN)
                     }
                 }
-            }
-        }
-        permission = button("") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        accessHelp = label("Choose Skydroid controls under downloaded apps. This allows taps, swipes and editing in the focused app.", 14, 12)
-        page.addView(Space(this), LinearLayout.LayoutParams(-1, px(24), 1f))
-        val muted = 0xff57627b.toInt()
-        modes = RadioGroup(this).apply {
-            orientation = RadioGroup.HORIZONTAL
-            background = background(0xffe3e7f2.toInt(), 28)
-            setPadding(px(4), px(4), px(4), px(4))
-        }
-        fun mode(name: String) = RadioButton(this).apply {
-            id = View.generateViewId()
-            buttonDrawable = null
-            gravity = Gravity.CENTER
-            text = name
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, 0, 0, 0)
-            filterTouchesWhenObscured = true
-            modes.addView(this, RadioGroup.LayoutParams(0, px(48), 1f))
-        }
-        voiceMode = mode("Voice")
-        textMode = mode("Text")
-        modes.check(voiceMode.id)
-        page.addView(modes, LinearLayout.LayoutParams(px(228), -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        // Measure the editor in both modes so its reveal never moves the selector or footer.
-        prompt = EditText(this).apply {
+            }.show()
+    }
+
+    private fun typeTask() {
+        val input = EditText(this).apply {
             hint = "What should Skydroid do?"
-            textSize = 16f
-            setTextColor(navy)
-            setHintTextColor(0xff57627b.toInt())
-            background = background(Color.WHITE, 18)
-            setPadding(px(16), px(12), px(16), px(12))
-            setLines(3)
-            gravity = Gravity.TOP or Gravity.START
-            isVerticalScrollBarEnabled = true
-            filters = arrayOf(android.text.InputFilter.LengthFilter(8192))
-            add(this, 12)
+            filters = arrayOf(InputFilter.LengthFilter(8192))
+            setText(draft)
+            setSelection(text.length)
+            minLines = 2
+            maxLines = 6
+            gravity = Gravity.TOP
         }
-        start = button("Start", true) {
-            val active = SkydiveForeground.active
-            if (active != null) active.end()
-            else if (typing) {
-                val task = prompt.text.toString().trim()
-                if (task.isNotEmpty()) {
-                    pending = task
-                    share()
-                }
-            } else {
-                pending = ""
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
-                else share()
-            }
-        }.apply {
-            setTypeface(null, Typeface.BOLD)
-            compoundDrawablePadding = px(6)
-            includeFontPadding = false
-            textSize = 31f
-            minimumHeight = px(184)
-            background = background(blue, 96)
-            setPadding(px(8), px(42), px(8), px(42))
-            layoutParams = LinearLayout.LayoutParams(px(184), -2).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = px(12)
-            }
+        val pad = dp(24)
+        val form = FrameLayout(this).apply {
+            setPadding(pad, pad, pad, 0)
+            addView(input)
         }
-        modes.setOnCheckedChangeListener { _, _ ->
-            if (!typing) {
-                window.insetsController?.hide(WindowInsets.Type.ime())
-                prompt.clearFocus()
-            }
-            renderTask(animate = true)
-        }
-        prompt.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (bottom - top != oldBottom - oldTop) positionStart(false)
-        }
-        prompt.addTextChangedListener(object : android.text.TextWatcher {
+        val editor = AlertDialog.Builder(this).setTitle("Type a task").setView(form)
+            .setNegativeButton("Cancel", null).setPositiveButton("Start", null).create()
+        input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) = updateStart()
+            override fun afterTextChanged(s: android.text.Editable) { draft = s.toString() }
         })
-        status = label("", 15, 16, muted).apply {
-            gravity = Gravity.CENTER
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        editor.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        editor.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        input.requestFocus()
+        editor.show()
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val task = input.text.toString().trim()
+            if (task.isEmpty()) input.error = "Enter a task"
+            else {
+                editor.dismiss()
+                start(task)
+            }
         }
-        page.addView(Space(this), LinearLayout.LayoutParams(-1, px(24), 1f))
-        label("Sessions run on OpenAI’s servers. Skydroid sends your task and full screen, plus microphone audio in voice mode.", 14, 0, muted).apply {
-            gravity = Gravity.CENTER
-            setLineSpacing(px(2).toFloat(), 1f)
+        dialog = editor
+    }
+
+    private fun start(task: String) {
+        if (page != Page.HOME || live || pending != null) return
+        message = ""
+        if (!login.signedIn) return show(Page.SIGN_IN)
+        pending = task
+        if (!access) {
+            fromHome = true
+            return show(Page.ACCESS)
         }
-        label("By fun.inc. Not affiliated with OpenAI.", 14, 14, muted).gravity = Gravity.CENTER
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(page)
-        })
+        refresh()
+        if (task.isEmpty() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
+        else share()
     }
 
     private fun share() {
         val manager = getSystemService(MediaProjectionManager::class.java)!!
-        startActivityForResult(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()), 2)
+        startActivityForResult(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()), SCREEN)
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, names, grants)
-        if (code == 1 && grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
+        if (code != MICROPHONE || pending == null) return
+        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
         else {
             pending = null
-            message = "Allow microphone access or switch to Text."
+            message = "Allow microphone access or hold Start to type."
             refresh()
         }
     }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        if (code != SCREEN) return
         val task = pending ?: return
         pending = null
-        if (code != 2 || result != RESULT_OK || data == null || SkydiveWindows.instance == null) return
-        startForegroundService(Intent(this, SkydiveForeground::class.java).putExtra("projection", data).putExtra("task", task))
-        if (task.isNotEmpty()) prompt.text.clear()
+        if (result == RESULT_OK && data != null && access && login.signedIn && !live) {
+            startForegroundService(Intent(this, SkydiveForeground::class.java)
+                .putExtra("projection", data).putExtra("task", task))
+            if (task.isNotEmpty()) draft = ""
+        }
+        refresh()
     }
 
-    override fun onResume() { super.onResume(); visible = WeakReference(this); refresh() }
-    override fun onPause() { visible = null; super.onPause() }
-    private fun refresh() {
-        val live = SkydiveForeground.active != null
-        val access = SkydiveWindows.instance != null
-        android.util.Log.i("Skydroid", "Ready state: connected=" + login.signedIn + ", control=" + access + ", pending=" + signing)
-        account.text = when {
-            signing -> "Signing in…"
-            login.signedIn -> "ChatGPT connected   ·   Sign out"
-            else -> "Sign in with ChatGPT"
-        }
-        account.isEnabled = !live && !signing
-        permission.text = if (access) "✓   App control enabled" else "Enable app control   ↗"
-        permission.isEnabled = !live
-        accessHelp.visibility = if (access) View.GONE else View.VISIBLE
-        renderTask()
-        status.text = message
-        status.visibility = if (message.isEmpty()) View.INVISIBLE else View.VISIBLE
+    // Only the private widget alias may request Start. Recents and ordinary launches just open the UI.
+    private fun isWidgetStart(source: Intent) = source.component?.className == "$packageName.WidgetStart" &&
+        source.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        widgetStart = isWidgetStart(intent)
     }
 
-    private fun renderTask(animate: Boolean = false) {
-        val live = SkydiveForeground.active != null
-        val voice = !live && !typing
-        for (mode in listOf(voiceMode, textMode)) {
-            mode.isEnabled = !live
-            mode.background = if (mode.isChecked) background(Color.WHITE, 24) else null
-            mode.setTextColor(if (mode.isChecked) blue else 0xff57627b.toInt())
-        }
-        val showEditor = typing && !live
-        prompt.animate().cancel()
-        prompt.visibility = if (showEditor) View.VISIBLE else View.INVISIBLE
-        prompt.alpha = if (showEditor && animate) 0f else 1f
-        if (showEditor && animate) prompt.animate().alpha(1f).setDuration(200).start()
-        positionStart(animate)
-        start.apply {
-            text = if (live) "Stop" else "Start"
-            contentDescription = when {
-                live -> "Stop Skydroid"
-                voice -> "Start Skydroid with voice"
-                else -> "Start typed task"
+    override fun onResume() {
+        super.onResume()
+        visible = WeakReference(this)
+        refresh()
+        if (widgetStart) {
+            widgetStart = false
+            if (page == Page.HOME && !live && pending == null) {
+                dialog?.dismiss()
+                start("")
             }
-            val icon = when {
-                live -> R.drawable.stop
-                voice -> R.drawable.microphone
-                else -> R.drawable.send
-            }
-            setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
-        }
-        updateStart()
-    }
-
-    private fun positionStart(animate: Boolean) {
-        val offset = if (prompt.visibility == View.VISIBLE) 0f else -prompt.height.toFloat()
-        for (view in listOf(start, status)) {
-            view.animate().cancel()
-            if (animate) view.animate().translationY(offset).setDuration(230).start()
-            else view.translationY = offset
         }
     }
 
-    private fun updateStart() {
-        start.isEnabled = SkydiveForeground.active != null ||
-            (SkydiveWindows.instance != null && login.signedIn && !signing && (!typing || prompt.text.isNotBlank()))
-        start.alpha = if (start.isEnabled) 1f else .45f
+    override fun onPause() {
+        visible = null
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        dialog?.dismiss()
+        super.onDestroy()
     }
 
     companion object {
+        private const val MICROPHONE = 1
+        private const val SCREEN = 2
         private var visible: WeakReference<MainActivity>? = null
         private val loginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("ChatGPT sign-in"))
         private var signing = false
+        @Volatile private var browserUrl: Uri? = null
+        private var signInError: String? = null
         private var message = ""
+
         fun update(text: String? = null) {
             if (text != null) message = text
             visible?.get()?.refresh()
