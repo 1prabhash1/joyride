@@ -12,6 +12,9 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.*
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -30,7 +33,13 @@ class MainActivity : Activity() {
     private val login by lazy { ChatLogin(applicationContext) }
     private val setup by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val live get() = SkydiveForeground.active != null
-    private val access get() = SkydiveWindows.instance != null
+    private val connected get() = SkydiveWindows.instance != null
+    private val controls by lazy { ComponentName(this, SkydiveWindows::class.java) }
+    // A service can still be enabled while Android is rebinding it after an update.
+    private val controlsEnabled get() = connected || isServiceEnabled(contentResolver, controls)
+    private val controlsWait = ControlsWait()
+    private val main = Handler(Looper.getMainLooper())
+    private val reconnectTimeout = Runnable { refresh() }
     private val back = OnBackInvokedCallback { goBack() }
     private lateinit var container: ScrollView
     private lateinit var pages: FrameLayout
@@ -66,6 +75,7 @@ class MainActivity : Activity() {
         awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
         awaitingAccess = state?.getBoolean("awaitingAccess") == true
         pendingStart = state?.getBoolean("pendingStart") == true
+        controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         widgetStart = state?.getBoolean("widgetStart") ?: isWidgetStart(intent)
         val saved = state?.getString("page")?.let(Page::valueOf)
         show(when {
@@ -86,6 +96,7 @@ class MainActivity : Activity() {
         out.putBoolean("awaitingAccess", awaitingAccess)
         out.putBoolean("widgetStart", widgetStart)
         out.putBoolean("pendingStart", pendingStart)
+        out.putLong("controlsDeadline", controlsWait.deadline)
     }
 
     private fun show(next: Page) {
@@ -140,11 +151,12 @@ class MainActivity : Activity() {
             awaitingLogin = false
             return show(Page.ACCESS)
         }
-        if (page == Page.ACCESS && awaitingAccess && access) return finishSetup()
         if ((page == Page.ACCESS || page == Page.HOME) && !login.signedIn && !live) {
             pendingStart = false
+            controlsWait.deadline = 0L
             return show(Page.SIGN_IN)
         }
+        if (page == Page.ACCESS && (awaitingAccess || pendingStart) && controlsEnabled) return finishSetup()
         when (val view = current) {
             is SetupView -> if (page == Page.SIGN_IN) {
                 val title = "I'm powered by ChatGPT"
@@ -156,15 +168,29 @@ class MainActivity : Activity() {
             } else {
                 val title = "I can use any app you ask me to"
                 val controls = getString(R.string.controls_name)
-                if (access) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
+                if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
                 else view.show(title, getString(R.string.enable_controls, controls),
                     "Enable app access", canSkip = true)
             }
             is HomeView -> {
+                if (controlsWait.deadline != 0L && visible?.get() === this) {
+                    main.removeCallbacks(reconnectTimeout)
+                    when (controlsWait.advance(SystemClock.uptimeMillis(), connected, controlsEnabled)) {
+                        ControlsWait.Result.ENABLE -> return show(Page.ACCESS)
+                        ControlsWait.Result.WAIT -> main.postAtTime(reconnectTimeout, controlsWait.deadline)
+                        ControlsWait.Result.READY -> requestVoicePermissions()
+                        ControlsWait.Result.TIMEOUT -> {
+                            pendingStart = false
+                            message = getString(R.string.controls_timeout)
+                        }
+                        ControlsWait.Result.IDLE -> Unit
+                    }
+                }
                 if (!widgetStart && !live && !pendingStart && message.isEmpty() && visible?.get() === this) {
                     offerWidget = offerWidget || StartWidget.takeOffer(this, setup)
                 }
-                view.show(live, pendingStart, message, if (offerWidget) ::addWidget else null)
+                val status = if (controlsWait.deadline != 0L) getString(R.string.controls_wait) else message
+                view.show(live, pendingStart, status, if (offerWidget) ::addWidget else null)
             }
         }
     }
@@ -206,13 +232,12 @@ class MainActivity : Activity() {
     }
 
     private fun enableAccess() {
-        if (access) return finishSetup()
+        if (controlsEnabled) return finishSetup()
         awaitingAccess = true
         try {
             // Stock Settings scrolls to and highlights this preference. Other Settings apps can ignore it.
-            val service = ComponentName(this, SkydiveWindows::class.java)
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                .putExtra(":settings:fragment_args_key", service.flattenToString()))
+                .putExtra(":settings:fragment_args_key", controls.flattenToString()))
             Toast.makeText(this, getString(R.string.controls_hint, getString(R.string.controls_name)),
                 Toast.LENGTH_LONG).show()
         } catch (_: ActivityNotFoundException) {
@@ -275,8 +300,11 @@ class MainActivity : Activity() {
         message = ""
         if (!login.signedIn) return show(Page.SIGN_IN)
         pendingStart = true
-        if (!access) return show(Page.ACCESS)
+        controlsWait.begin(SystemClock.uptimeMillis())
         refresh()
+    }
+
+    private fun requestVoicePermissions() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
         else share()
@@ -302,8 +330,9 @@ class MainActivity : Activity() {
         super.onActivityResult(code, result, data)
         if (code != SCREEN || !pendingStart) return
         pendingStart = false
-        if (result == RESULT_OK && data != null && access && login.signedIn && !live) {
-            startForegroundService(Intent(this, SkydiveForeground::class.java)
+        if (result == RESULT_OK && data != null && login.signedIn && !live) {
+            if (!connected) message = getString(R.string.controls_timeout)
+            else startForegroundService(Intent(this, SkydiveForeground::class.java)
                 .putExtra("projection", data).putExtra("task", ""))
         }
         refresh()
@@ -332,6 +361,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        main.removeCallbacks(reconnectTimeout)
         popup?.dismiss()
         offerWidget = false
         visible = null
@@ -344,6 +374,11 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        internal fun isServiceEnabled(resolver: ContentResolver, service: ComponentName): Boolean {
+            val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            return enabled?.split(':')?.any { ComponentName.unflattenFromString(it) == service } == true
+        }
+
         private const val MICROPHONE = 1
         private const val SCREEN = 2
         private var visible: WeakReference<MainActivity>? = null
