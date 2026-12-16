@@ -13,7 +13,6 @@
     <string name="connecting">Connecting</string>
     <string name="listening">Listening</string>
     <string name="working">Working</string>
-    <string name="clear_marks">Clear annotations</string>
     <string name="access">During a session, Joyride reads the focused window, taps, swipes and edits text on your behalf. Screen sharing starts separately. Tap Stop to end control.</string>
     <string name="meet_joy">Open the foil pouch to meet Joy</string>
     <string name="greeting">"Hi, I'm Joy."</string>
