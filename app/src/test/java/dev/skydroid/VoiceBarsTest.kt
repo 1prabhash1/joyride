@@ -2,6 +2,7 @@ package dev.skydroid.skydive
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.abs
 
 class VoiceBarsTest {
     private val silence = DoubleArray(VoiceSpectrum.BANDS)
@@ -20,7 +21,9 @@ class VoiceBarsTest {
         assertFalse(bars.level(silence, 1040))
         assertTrue(bars.advance(1056))
         assertTrue(bars.heights[2] > atRelease)
-        assertTrue(bars.advance(1120))
+        assertTrue(bars.advance(1076))
+        assertTrue(bars.heights[2] in 0.2f..0.3f)
+        assertTrue(bars.advance(1160))
         assertTrue(bars.heights[2] < atRelease)
         assertFalse(bars.advance(1400))
         assertTrue(bars.heights.all { it == 0f })
@@ -40,23 +43,30 @@ class VoiceBarsTest {
         val heights = sample(16)
         assertArrayEquals(heights, sample(8), .0001f)
         assertArrayEquals(heights, sample(32), .0001f)
-        assertTrue(heights[0] in 0.8f..0.99f)
+        assertTrue(heights[0] in 0.6f..0.8f)
         assertEquals(heights[0] / 2, heights[1], .0001f)
         assertEquals(0f, heights[2], 0f)
     }
 
-    @Test fun steadyLevelsStopRequestingFramesAndRestartAfterIdle() {
+    @Test fun growthAndShrinkageStaySmoothAndStopAtRest() {
         val bars = VoiceBars()
-        bars.level(peak, 0)
-        for (ms in 16L..320L step 16) {
-            bars.advance(ms)
-            assertTrue(bars.heights[2] in 0f..1f)
+        fun transition(start: Long, levels: DoubleArray) {
+            val target = levels[2].toFloat()
+            assertTrue(bars.level(levels, start))
+            // At 60 Hz even a full-scale change should travel less than 13% in one frame.
+            for (frame in 1..25) {
+                val previous = bars.heights[2]
+                bars.advance(start + frame * 17L)
+                val height = bars.heights[2]
+                assertTrue(height in 0f..1f)
+                assertTrue(abs(height - previous) < .13f)
+                if (frame == 12) assertTrue(abs(height - target) in 0.05f..0.15f)
+            }
+            assertEquals(target, bars.heights[2], 0f)
+            assertFalse(bars.advance(start + 450))
+            assertFalse(bars.level(levels, start + 480))
         }
-        assertEquals(1f, bars.heights[2], 0f)
-        assertFalse(bars.advance(336))
-        assertFalse(bars.level(peak, 360))
-        assertTrue(bars.level(silence, 5000))
-        assertTrue(bars.advance(5016))
-        assertTrue(bars.heights[2] in 0.8f..0.99f)
+        transition(0, peak)
+        transition(5000, silence)
     }
 }

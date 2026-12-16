@@ -3,6 +3,9 @@ package dev.skydroid.skydive
 import kotlin.math.abs
 import kotlin.math.exp
 
+// Slightly longer than a 40 ms audio sample. Both rise and fall cover 90% in ~200 ms.
+private const val SPRING_TIME_MS = 52f
+
 /** Display-only springs for the five speech bands. All times use the UI animation clock. */
 internal class VoiceBars {
     val heights = FloatArray(VoiceSpectrum.BANDS)
@@ -32,8 +35,8 @@ internal class VoiceBars {
     fun advance(nowMs: Long): Boolean {
         if (lastUpdate < 0) return false
         if (nowMs <= lastUpdate) return true
-        // Exact critically damped spring in 32 ms time units. A step reaches 90% in ~125 ms.
-        val dt = (nowMs - lastUpdate) / 32f
+        // Exact critically damped spring, with velocity measured per spring time constant.
+        val dt = (nowMs - lastUpdate) / SPRING_TIME_MS
         val decay = exp(-dt)
         var moving = false
         for (i in heights.indices) {
