@@ -245,7 +245,7 @@ class MainActivity : Activity() {
 
     private fun options(anchor: View) {
         if (live || pendingStart || popup != null) return
-        val options = PopupMenu(this, anchor, Gravity.END)
+        val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
             addWidget()
             true

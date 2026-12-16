@@ -167,12 +167,12 @@ class SetupTest {
                     assertEquals(listOf("Add Widget to Home", "Replay setup", "Sign out"), labels)
                     val anchor = a.controls().single { it.contentDescription == "More options" }
                     val buttonPosition = IntArray(2).also(anchor::getLocationOnScreen)
-                    // The menu rows slide down within the popup window as it opens.
-                    val menuPosition = IntArray(2).also(list.rootView::getLocationOnScreen)
+                    val menuPosition = IntArray(2).also(list::getLocationOnScreen)
                     val gap = menuPosition[1] - buttonPosition[1] - anchor.height
                     assertTrue("Gap below the options button was $gap px", gap in 0..a.dp(16))
                     val replay = labels.indexOf("Replay setup")
                     assertTrue(list.performItemClick(list.getChildAt(replay), replay, list.getItemIdAtPosition(replay)))
+                    assertFalse("The popup should close immediately", list.isAttachedToWindow)
                 }
                 scenario.onActivity { a -> assertTrue(a.controls().any { it is WelcomeView }) }
             }
