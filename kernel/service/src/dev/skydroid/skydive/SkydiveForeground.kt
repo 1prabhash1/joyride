@@ -86,6 +86,10 @@ class SkydiveForeground : android.app.Service() {
         Log.i("Skydroid", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
 
+    fun level(bands: DoubleArray) {
+        if (active === this) controls?.level(bands)
+    }
+
     fun observe() {
         if (active !== this) return
         if (ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds != screen)

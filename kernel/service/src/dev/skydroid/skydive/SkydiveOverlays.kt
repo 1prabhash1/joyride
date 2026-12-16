@@ -30,31 +30,28 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
     private val meter = object : View(ax) {
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val d = resources.displayMetrics.density
-        private val wave = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            duration = 1600
-            interpolator = android.view.animation.LinearInterpolator()
-            // A redraw can trigger a screen capture even on a static page.
-            var lastFrame = -1L
-            addUpdateListener {
-                val frame = it.currentPlayTime / 80
-                if (frame != lastFrame) {
-                    lastFrame = frame
-                    invalidate()
-                }
-            }
-        }
+        private val bars = FloatArray(VoiceSpectrum.BANDS)
         private var active = false
 
-        fun start() {
+        fun start(voice: Boolean) {
             active = true
-            if (android.animation.ValueAnimator.areAnimatorsEnabled()) wave.start()
+            if (!voice) floatArrayOf(.25f, .55f, .95f, .55f, .25f).copyInto(bars)
             invalidate()
         }
 
-        override fun onDetachedFromWindow() {
-            wave.cancel()
-            super.onDetachedFromWindow()
+        fun level(bands: DoubleArray) {
+            if (!active) return
+            var changed = false
+            for (i in bars.indices) {
+                val value = bands[i].toFloat()
+                // Quick attack, short decay. A still meter should not force screen captures.
+                val next = maxOf(value, bars[i] * .72f - .02f)
+                if (kotlin.math.abs(next - bars[i]) >= .04f || (next == 0f && bars[i] != 0f)) {
+                    bars[i] = next
+                    changed = true
+                }
+            }
+            if (changed) invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -62,11 +59,9 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
             canvas.scale(d, d)
             pen.color = if (active) 0xffffd644.toInt() else 0xffacadb2.toInt()
             pen.strokeWidth = 2.5f
-            val phase = wave.animatedFraction * 2 * Math.PI
-            for (i in 0..4) {
+            for (i in bars.indices) {
                 val x = 2f + 4.2f * i
-                val amplitude = 1.0 - kotlin.math.abs(i - 2) * .24
-                val h = if (active) (amplitude * (5 + 3 * kotlin.math.sin(phase * (2 + i%2) + i * 1.6))).toFloat() else .4f
+                val h = .6f + 7.8f * bars[i]
                 canvas.drawLine(x, -h, x, h, pen)
             }
             pen.color = 0xffff5a60.toInt()
@@ -138,8 +133,10 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
 
     fun connected(voice: Boolean) {
         button.stateDescription = ax.getString(if (voice) R.string.listening else R.string.working)
-        meter.start()
+        meter.start(voice)
     }
+
+    fun level(bands: DoubleArray) = meter.level(bands)
 
     fun announce(value: String) = banner.show(value)
 
