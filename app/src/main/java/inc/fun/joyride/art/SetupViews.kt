@@ -411,7 +411,7 @@ private class AccessArt(context: Context) : View(context) {
     }
 }
 
-internal class HomeView(context: Context, start: () -> Unit, options: (View) -> Unit, explain: () -> Unit, discord: () -> Unit) :
+internal class HomeView(context: Context, start: () -> Unit, options: (View) -> Unit, discord: () -> Unit) :
     FrameLayout(context) {
     private val art = context.illustration(SkyView.Scene.HOME)
     private val control = FrameLayout(context)
@@ -470,10 +470,6 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPagePadding()
-            addView(context.pill(context.getString(R.string.how_it_works), primary = false, tap = explain).apply {
-                textSize = 15f
-                minimumHeight = context.dp(48)
-            }, WRAP_CONTENT, WRAP_CONTENT)
             addView(context.label("Join our Discord", color = ink, weight = 600).apply {
                 setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.external, 0)
                 compoundDrawablePadding = context.dp(4)

@@ -91,7 +91,7 @@ class SetupTest {
             val welcome = WelcomeView(context, false) {}
             val signIn = SetupView(context, false, {}, {}, {}).apply { show("ChatGPT", "", "Sign in with ChatGPT") }
             val access = SetupView(context, true, {}, {}, {}).apply { show("Apps", "", "Enable app access", true) }
-            val home = HomeView(context, {}, {}, {}, {})
+            val home = HomeView(context, {}, {}, {})
             val next = welcome.footer("Next")
             assertEquals(height - context.dp(24), next.bottom)
             assertEquals(next, signIn.footer("Sign in with ChatGPT"))
@@ -107,7 +107,7 @@ class SetupTest {
             val host = object : ContextWrapper(context) {
                 override fun startActivity(intent: Intent) { opened = intent }
             }
-            val credit = HomeView(host, {}, {}, {}, {}).descendants().filterIsInstance<TextView>()
+            val credit = HomeView(host, {}, {}, {}).descendants().filterIsInstance<TextView>()
                 .single { it.text.toString() == "An experiment by fun.inc\nNot affiliated with OpenAI" }
             val text = credit.text as Spanned
             val link = credit.urls.single()
@@ -171,28 +171,6 @@ class SetupTest {
         }
     }
 
-    @Test fun howItWorksExplainsSharingAndReturnsToHome() = withSetup(true, true, true) {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { assertTrue(it.button("How this works").performClick()) }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity {
-                val panel = WindowInspector.getGlobalWindowViews().single { root ->
-                    root.findViewById<TextView>(android.R.id.message) != null
-                }
-                val copy = panel.findViewById<TextView>(android.R.id.message).text.toString()
-                assertTrue(copy.contains("screen and microphone audio to OpenAI"))
-                assertTrue(panel.descendants().filterIsInstance<TextView>().any { it.text.toString() == "What you share" })
-                assertFalse(copy.contains("How Joy helps"))
-                assertTrue(copy.contains("Joyride’s developers don’t receive your screen or audio."))
-                assertFalse(copy.contains("Ask Joy"))
-                assertFalse(copy.contains("How to stop"))
-                assertTrue(panel.findViewById<Button>(android.R.id.button1).performClick())
-            }
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity { assertTrue(it.button("Start").isEnabled) }
-        }
-    }
-
     @Test fun skipPersistsAndStartCanRecoverAccess() = withSetup(true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -204,7 +182,7 @@ class SetupTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
                 assertTrue(setup.getBoolean("finished", false))
-                assertTrue(a.button("How this works").isEnabled)
+                assertEquals(1, a.controls().filterIsInstance<Button>().count())
                 assertTrue(a.controls().none { it is EditText })
                 val start = a.button("Start")
                 assertEquals("Start Joyride with voice", start.contentDescription)

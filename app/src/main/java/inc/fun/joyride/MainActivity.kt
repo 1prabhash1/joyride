@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
             Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
             Page.HOME -> HomeView(this, {
                 if (live) SkydiveForeground.active?.end() else startVoice()
-            }, ::options, ::explainJoyride) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
+            }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
         }
         pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
         if (intro != null) {
@@ -373,14 +373,6 @@ class MainActivity : ComponentActivity() {
             dialog = AlertDialog.Builder(this).setTitle(R.string.add_widget).setMessage(R.string.manual_widget)
                 .setPositiveButton(android.R.string.ok, null).show()
         }
-    }
-
-    private fun explainJoyride() {
-        dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.what_you_share)
-            .setMessage(R.string.what_you_share_body)
-            .setPositiveButton(R.string.got_it, null)
-            .show()
     }
 
     private fun addTile() {
