@@ -206,7 +206,7 @@ class SetupTest {
                     val list = WindowInspector.getGlobalWindowViews().asSequence()
                         .flatMap { it.descendants() }.filterIsInstance<ListView>().single { it.isShown }
                     val labels = (0 until list.count).map { (list.getItemAtPosition(it) as MenuItem).title }
-                    assertEquals(listOf("Add Widget to Home", "Replay setup", "Sign out"), labels)
+                    assertEquals(listOf("Add Widget to Home", "Add to Quick Settings", "Replay setup", "Sign out"), labels)
                     val anchor = a.controls().single { it.contentDescription == "More options" }
                     val buttonPosition = IntArray(2).also(anchor::getLocationOnScreen)
                     val menuPosition = IntArray(2).also(list::getLocationOnScreen)
@@ -231,6 +231,17 @@ class SetupTest {
             StartWidget.takeOffer(context, setup))
         StartWidget.sessionCompleted(context)
         assertFalse(StartWidget.takeOffer(context, setup))
+    }
+
+    @Test fun quickSettingsTileIsDiscoverableAndSystemProtected() {
+        val query = Intent(android.service.quicksettings.TileService.ACTION_QS_TILE).setPackage(context.packageName)
+        val service = context.packageManager.queryIntentServices(query, 0).single().serviceInfo
+        assertEquals(StartTile::class.java.name, service.name)
+        assertTrue(service.exported)
+        assertEquals(android.Manifest.permission.BIND_QUICK_SETTINGS_TILE, service.permission)
+        val start = StartWidget.startIntent(context)
+        assertTrue(start.isActivity)
+        assertTrue(start.isImmutable)
     }
 
     @Test fun liveWidgetIsInvisibleAndInertUntilJoyReturns() {

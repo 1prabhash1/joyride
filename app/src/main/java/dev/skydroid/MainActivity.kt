@@ -3,10 +3,12 @@ package dev.skydroid
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.AlertDialog
+import android.app.StatusBarManager
 import android.content.*
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -344,11 +346,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun addTile() {
+        val manager = getSystemService(StatusBarManager::class.java)
+        if (manager == null) {
+            Toast.makeText(this, R.string.manual_tile, Toast.LENGTH_LONG).show()
+            return
+        }
+        manager.requestAddTileService(
+            ComponentName(this, StartTile::class.java),
+            getString(R.string.app_name),
+            Icon.createWithResource(this, R.drawable.notification_cursor),
+            mainExecutor
+        ) { result ->
+            when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                    Toast.makeText(this, R.string.tile_already_added, Toast.LENGTH_SHORT).show()
+                else -> Toast.makeText(this, R.string.manual_tile, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun options(anchor: View) {
         if (live || pendingStart || signing || popup != null) return
         val options = PopupMenu(this, anchor, Gravity.END, 0, R.style.InstantPopupMenu)
         options.menu.add(R.string.add_widget).setOnMenuItemClickListener {
             addWidget()
+            true
+        }
+        options.menu.add(R.string.add_tile).setOnMenuItemClickListener {
+            addTile()
             true
         }
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {

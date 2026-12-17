@@ -47,12 +47,14 @@ class StartWidget : AppWidgetProvider() {
             }
         }
 
+        internal fun startIntent(context: Context): PendingIntent {
+            val start = Intent().setClassName(context, "${context.packageName}.WidgetStart")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return PendingIntent.getActivity(context, 0, start, PendingIntent.FLAG_IMMUTABLE)
+        }
+
         internal fun views(context: Context, live: Boolean = SkydiveForeground.active != null): RemoteViews {
-            val tap = if (live) null else {
-                val start = Intent().setClassName(context, "${context.packageName}.WidgetStart")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                PendingIntent.getActivity(context, 0, start, PendingIntent.FLAG_IMMUTABLE)
-            }
+            val tap = if (live) null else startIntent(context)
             return RemoteViews(context.packageName, R.layout.start_widget).apply {
                 // The launcher can reuse the same view. Hide the whole button and clear its action.
                 setViewVisibility(R.id.widget_start, if (live) View.INVISIBLE else View.VISIBLE)
