@@ -56,7 +56,7 @@ class LoopbackTest {
             { ready.completeExceptionally(IllegalStateException("Protocol closed")) }) { method, p, ack ->
             when (method) {
                 "type_text", "skydive_label" -> received.trySend(p.getString("text"))
-                "skydive_ink" -> received.trySend(p.getJSONArray("xy").toString())
+                "skydive_ink" -> received.trySend(if (p.optBoolean("clear")) "clear" else p.getJSONArray("xy").toString())
             }
             ack(true)
         }
@@ -135,8 +135,11 @@ class LoopbackTest {
                 val first = SystemClock.elapsedRealtime()
                 server.text("""{"type":"computer.label.updated","label":"Hello","input_video_capture_ntp_ms":$time}""")
                 assertEquals("Hello", received.receive())
-                server.text("""{"type":"computer.commands","batch_seq":0,"updates":[{"op":"ready","command_id":"stroke","input_video_capture_ntp_ms":$time,"command":{"type":"computer.ink","tool":"pen","points":["12,123","18,200"],"size":4,"color":"blue"}}]}""")
+                server.text("""{"type":"computer.commands","batch_seq":0,"updates":[{"op":"ready","command_id":"stroke","input_video_capture_ntp_ms":$time,"command":{"type":"computer.ink","tool":"pen","points":["12,123","18,200"],"size":4,"color":"blue"}},{"op":"ready","command_id":"clear","input_video_capture_ntp_ms":$time,"command":{"type":"computer.annotations.clear"}}]}""")
                 assertEquals("[12,123,18,200]", received.receive())
+                client.text(sent.receive())
+                assertEquals("succeeded", JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0).getString("status"))
+                assertEquals("clear", received.receive())
                 client.text(sent.receive())
                 assertEquals("succeeded", JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0).getString("status"))
                 val command = """{"type":"computer.commands","batch_seq":1,"updates":[{"op":"ready","command_id":"1","input_video_capture_ntp_ms":$time,"command":{"type":"computer.text","text":"Café 🚀\nhello"}}]}"""

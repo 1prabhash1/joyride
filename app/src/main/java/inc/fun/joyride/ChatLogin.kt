@@ -15,6 +15,8 @@ import javax.net.ssl.HttpsURLConnection
 /** Public-client PKCE. Only the system browser sees the login page. */
 class ChatLogin(context: Context) {
     companion object {
+        // Finish before Android's three-minute shortService limit, including the last socket read.
+        private const val CALLBACK_TIMEOUT_MS = 170_000L
         const val RETURN_SCHEME = "inc.fun.joyride.signin"
     }
 
@@ -45,7 +47,11 @@ class ChatLogin(context: Context) {
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     private fun random() = encode(ByteArray(32).also { SecureRandom().nextBytes(it) })
 
-    suspend fun login(switching: Boolean = false, openBrowser: suspend (Uri) -> Boolean, awaitReturn: suspend () -> Unit) {
+    suspend fun login(
+        switching: Boolean = false,
+        openBrowser: suspend (Uri, cancel: () -> Unit) -> Boolean,
+        awaitReturn: suspend () -> Unit
+    ) {
         val state = random()
         val verifier = random()
         val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -65,21 +71,28 @@ class ChatLogin(context: Context) {
             "redirect_uri" to callback, "code_verifier" to verifier))
     }
 
-    private suspend fun receiveCode(url: Uri, state: String, openBrowser: suspend (Uri) -> Boolean): String {
+    private suspend fun receiveCode(
+        url: Uri, state: String, openBrowser: suspend (Uri, cancel: () -> Unit) -> Boolean
+    ): String {
         ServerSocket().use { server ->
             server.reuseAddress = true
             server.bind(InetSocketAddress("127.0.0.1", 1455))
-            server.soTimeout = 180_000
-            val autoReturn = openBrowser(url)
-            val until = android.os.SystemClock.elapsedRealtime() + server.soTimeout
+            val autoReturn = openBrowser(url, server::close)
+            val until = android.os.SystemClock.elapsedRealtime() + CALLBACK_TIMEOUT_MS
             while (android.os.SystemClock.elapsedRealtime() < until) {
-                server.soTimeout = (until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1).toInt()
-                server.accept().use client@{ socket ->
+                val connection = try {
+                    server.soTimeout = (until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1).toInt()
+                    server.accept()
+                } catch (failure: SocketException) {
+                    if (server.isClosed) throw Denied()
+                    throw failure
+                }
+                connection.use client@{ socket ->
                     socket.soTimeout = 3000
                     val line = runCatching {
                         val input = socket.getInputStream().buffered()
                         buildString {
-                            while (length < 16384) {
+                            while (length < 16384 && android.os.SystemClock.elapsedRealtime() < until) {
                                 val c = input.read()
                                 if (c < 0 || c == 10) break
                                 append(c.toChar())
@@ -105,7 +118,7 @@ class ChatLogin(context: Context) {
                     return code ?: throw Denied()
                 }
             }
-            error("Sign-in expired")
+            throw SocketTimeoutException("Sign-in expired")
         }
     }
 

@@ -3,6 +3,7 @@
 package inc.fun.joyride.art;
 
 import android.content.Context;
+import android.os.Build;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.ViewConfiguration;
@@ -135,7 +136,10 @@ final class SkyView extends KineticView {
             opened = motion.move(x, y);
         }
         if (opened) begin();
-        else if (tick != (int) (motion.torn() * 10)) performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK);
+        else if (tick != (int) (motion.torn() * 10)) {
+            performHapticFeedback(Build.VERSION.SDK_INT >= 34
+                ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.CLOCK_TICK);
+        }
     }
 
     @Override void lift(float vx, float vy, boolean released) {

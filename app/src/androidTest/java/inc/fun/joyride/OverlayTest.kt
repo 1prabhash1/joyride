@@ -264,6 +264,50 @@ class OverlayTest {
         }
     }
 
+    @Test fun inkCaptionsPersistAloneAndExpireOlderBubbleWhenSuperseded() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                var now = 1_000L
+                val ink = SkydiveInk(activity, supersededMs = 2_500L) { now }
+                ink.layout(0, 0, 540, 1200)
+                val bitmap = Bitmap.createBitmap(540, 1200, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                fun caption(text: String, y: Int) = JSONObject(
+                    """{"xy":[120,$y],"size":24,"color":"white","text":"$text"}"""
+                )
+                assertTrue(ink.add(caption("First", 250), 540, 1200))
+                // A sole caption stays visible until cleared or superseded.
+                now = 60_000L
+                ink.prune()
+                bitmap.eraseColor(Color.TRANSPARENT)
+                ink.draw(canvas)
+                assertTrue(Color.alpha(bitmap.getPixel(120, 250)) > 0)
+
+                // A second caption starts the first bubble's expiry timer while the second persists.
+                assertTrue(ink.add(caption("Second", 600), 540, 1200))
+                now = 62_500L
+                ink.prune()
+                bitmap.eraseColor(Color.TRANSPARENT)
+                ink.draw(canvas)
+                assertEquals(0, Color.alpha(bitmap.getPixel(120, 250)))
+                assertTrue(Color.alpha(bitmap.getPixel(120, 600)) > 0)
+
+                // The remaining second bubble stays visible until explicitly cleared.
+                now = 120_000L
+                ink.prune()
+                bitmap.eraseColor(Color.TRANSPARENT)
+                ink.draw(canvas)
+                assertTrue(Color.alpha(bitmap.getPixel(120, 600)) > 0)
+
+                ink.clear()
+                bitmap.eraseColor(Color.TRANSPARENT)
+                ink.draw(canvas)
+                assertEquals(0, Color.alpha(bitmap.getPixel(120, 600)))
+                bitmap.recycle()
+            }
+        }
+    }
+
     @Test fun announcementWrapsUpdatesAndClears() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val laidOut = CountDownLatch(1)

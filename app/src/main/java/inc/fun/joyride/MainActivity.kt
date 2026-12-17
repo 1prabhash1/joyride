@@ -12,6 +12,7 @@ import android.graphics.drawable.Icon
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,7 +38,9 @@ import java.net.UnknownHostException
 
 class MainActivity : ComponentActivity() {
     // Only the state-checked loopback request can authenticate the user.
-    private val authTab = AuthTabIntent.registerActivityResultLauncher(this) {}
+    private val authTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
+        if (result.resultCode == AuthTabIntent.RESULT_CANCELED) cancelCallback?.invoke()
+    }
     private enum class Page { WELCOME, SIGN_IN, ACCESS, HOME }
     private val login by lazy { ChatLogin(applicationContext) }
     private val setup by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
@@ -274,16 +277,27 @@ class MainActivity : ComponentActivity() {
         signInError = null
         refresh()
         val auth = login
+        val app = applicationContext
+        val service = Intent(app, SignInService::class.java)
+        fun finishCallback() {
+            if (cancelCallback == null) return
+            cancelCallback = null
+            browserUrl = null
+            app.stopService(service)
+        }
         loginScope.launch {
             val failure = runCatching {
-                auth.login(switching = switching, openBrowser = { uri ->
+                auth.login(switching = switching, openBrowser = { uri, cancel ->
                     withContext(Dispatchers.Main) {
+                        val activity = awaitActivity()
+                        activity.startForegroundService(service)
+                        cancelCallback = cancel
                         browserUrl = uri
-                        awaitActivity().openSignIn(uri)
+                        activity.openSignIn(uri)
                     }
                 }, awaitReturn = {
                     withContext(Dispatchers.Main) {
-                        browserUrl = null
+                        finishCallback()
                         finishingLogin = true
                         visible.value?.refresh()
                         awaitActivity()
@@ -292,9 +306,9 @@ class MainActivity : ComponentActivity() {
                 })
             }.exceptionOrNull()
             withContext(Dispatchers.Main) {
+                finishCallback()
                 signing = false
                 finishingLogin = false
-                browserUrl = null
                 signInError = when (failure) {
                     null -> null
                     is ActivityNotFoundException -> "A web browser is required."
@@ -441,7 +455,12 @@ class MainActivity : ComponentActivity() {
 
     private fun share() {
         val manager = getSystemService(MediaProjectionManager::class.java)!!
-        startActivityForResult(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()), SCREEN)
+        val prompt = if (Build.VERSION.SDK_INT >= 34) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        startActivityForResult(prompt, SCREEN)
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
@@ -518,6 +537,7 @@ class MainActivity : ComponentActivity() {
         private var finishingLogin = false
         private var signing = false
         private var browserUrl: Uri? = null
+        private var cancelCallback: (() -> Unit)? = null
         private var signInError: String? = null
         private var message = ""
         private var denialPending = false

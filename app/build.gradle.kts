@@ -3,12 +3,14 @@ plugins { id("com.android.application") }
 android {
     namespace = "inc.fun.joyride"
     compileSdk = 37
+    // F-Droid requires the APK signature block to omit Play dependency metadata.
+    dependenciesInfo { includeInApk = false }
     defaultConfig {
         applicationId = "inc.fun.joyride"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.1.17"
+        versionCode = 23
+        versionName = "0.1.22"
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -32,6 +34,9 @@ android {
     }
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (releaseStore != null) signingConfig = signingConfigs.getByName("prototype")
         }
         debug { applicationIdSuffix = ".debug" }
