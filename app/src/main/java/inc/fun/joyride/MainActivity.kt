@@ -12,6 +12,7 @@ import android.graphics.drawable.Icon
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -433,7 +434,12 @@ class MainActivity : ComponentActivity() {
 
     private fun share() {
         val manager = getSystemService(MediaProjectionManager::class.java)!!
-        startActivityForResult(manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()), SCREEN)
+        val prompt = if (Build.VERSION.SDK_INT >= 34) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        startActivityForResult(prompt, SCREEN)
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {

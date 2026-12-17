@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.service.quicksettings.PendingIntentActivityWrapper
 import inc.`fun`.joyride.skydive.SkydiveForeground
 
 class StartWidget : AppWidgetProvider() {
@@ -47,10 +48,12 @@ class StartWidget : AppWidgetProvider() {
             }
         }
 
-        internal fun startIntent(context: Context): PendingIntent {
+        internal fun startIntent(context: Context): PendingIntent = checkNotNull(startAction(context).pendingIntent)
+
+        internal fun startAction(context: Context): PendingIntentActivityWrapper {
             val start = Intent().setClassName(context, "${context.packageName}.WidgetStart")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return PendingIntent.getActivity(context, 0, start, PendingIntent.FLAG_IMMUTABLE)
+            return PendingIntentActivityWrapper(context, 0, start, 0, /* isMutable = */ false)
         }
 
         internal fun views(context: Context, live: Boolean = SkydiveForeground.active != null): RemoteViews {

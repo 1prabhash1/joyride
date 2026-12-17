@@ -5,7 +5,7 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "inc.fun.joyride"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 37
         versionCode = 18
         versionName = "0.1.17"

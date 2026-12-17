@@ -1,6 +1,7 @@
 package inc.`fun`.joyride
 
 import android.service.quicksettings.TileService
+import androidx.core.service.quicksettings.TileServiceCompat
 
 class StartTile : TileService() {
     override fun onClick() {
@@ -8,6 +9,6 @@ class StartTile : TileService() {
     }
 
     private fun launch() {
-        startActivityAndCollapse(StartWidget.startIntent(this))
+        TileServiceCompat.startActivityAndCollapse(this, StartWidget.startAction(this))
     }
 }
