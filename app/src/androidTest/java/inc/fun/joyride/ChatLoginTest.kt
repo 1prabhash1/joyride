@@ -22,6 +22,23 @@ class ChatLoginTest {
         assertTrue(response.endsWith(context.getString(R.string.return_to_finish)))
     }
 
+    @Test fun closingAuthTabReleasesListenerForRetry() = runBlocking {
+        val cancel = CompletableDeferred<() -> Unit>()
+        val attempt = async(Dispatchers.IO) {
+            runCatching {
+                ChatLogin(context).login(openBrowser = { _, close ->
+                    cancel.complete(close)
+                    true
+                }, awaitReturn = { fail("Canceled sign-in must not reach exchange") })
+            }.exceptionOrNull()
+        }
+        withTimeout(5000) {
+            cancel.await().invoke()
+            assertTrue(attempt.await() is ChatLogin.Denied)
+        }
+        assertTrue(callback(autoReturn = true).startsWith("HTTP/1.1 302"))
+    }
+
     @Test fun denialDoesNotStartAnExchange() {
         val response = callback(autoReturn = false, denied = true)
         assertTrue(response.endsWith(context.getString(R.string.login_cancelled)))
@@ -34,7 +51,7 @@ class ChatLoginTest {
         val resume = CompletableDeferred<Unit>()
         val result = async(Dispatchers.IO) {
             runCatching {
-                ChatLogin(context).login(openBrowser = { uri ->
+                ChatLogin(context).login(openBrowser = { uri, _ ->
                     state.complete(requireNotNull(uri.getQueryParameter("state")))
                     autoReturn
                 }, awaitReturn = {
