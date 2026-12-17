@@ -4,8 +4,10 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.SystemClock
+import android.service.quicksettings.TileService
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
 import android.text.style.CharacterStyle
@@ -234,8 +236,9 @@ class SetupTest {
     }
 
     @Test fun quickSettingsTileIsDiscoverableAndSystemProtected() {
-        val query = Intent(android.service.quicksettings.TileService.ACTION_QS_TILE).setPackage(context.packageName)
-        val service = context.packageManager.queryIntentServices(query, 0).single().serviceInfo
+        val query = Intent(TileService.ACTION_QS_TILE).setPackage(context.packageName)
+        val service = context.packageManager.queryIntentServices(query, PackageManager.GET_META_DATA).single().serviceInfo
+        assertTrue(service.metaData.getBoolean(TileService.META_DATA_TOGGLEABLE_TILE))
         assertEquals(StartTile::class.java.name, service.name)
         assertTrue(service.exported)
         assertEquals(android.Manifest.permission.BIND_QUICK_SETTINGS_TILE, service.permission)
