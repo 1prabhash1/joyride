@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
                 val title = "I can use any app you ask me to"
                 val controls = getString(R.string.controls_name)
                 if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
+                else if (awaitingAccess) view.showAccessHelp(::openAppInfo)
                 else view.show(title, getString(R.string.enable_controls, controls),
                     "Enable app access", canSkip = true)
             }
@@ -298,13 +299,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openAppInfo() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Touch and hold Joyride, then tap App info.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun enableAccess() {
         if (controlsEnabled) return finishSetup()
-        awaitingAccess = true
         try {
             // Stock Settings scrolls to and highlights this preference. Other Settings apps can ignore it.
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .putExtra(":settings:fragment_args_key", controls.flattenToString()))
+            awaitingAccess = true
             Toast.makeText(this, getString(R.string.controls_hint, getString(R.string.controls_name)),
                 Toast.LENGTH_LONG).show()
         } catch (_: ActivityNotFoundException) {

@@ -13,6 +13,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.text.LineBreaker
+import android.media.AudioManager
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
@@ -25,6 +26,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.OvershootInterpolator
 import android.widget.*
+import androidx.core.net.toUri
 import dev.skydroid.R
 import kotlin.math.roundToInt
 
@@ -249,12 +251,14 @@ private fun Context.illustration(scene: SkyView.Scene) = FrameLayout(this).apply
 
 /** The two account and access steps share nOS's title, interactive stage and footer. */
 internal class SetupView(
-    context: Context, access: Boolean, back: () -> Unit, primary: () -> Unit, skip: () -> Unit
+    context: Context, access: Boolean, back: () -> Unit, private val primary: () -> Unit, skip: () -> Unit
 ) : LinearLayout(context) {
     private val heading = context.title("")
     private val detail = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val action = context.pill("", tap = primary)
     private val later = context.pill("Skip for now", false, skip)
+    private val center: FrameLayout
+    private val retry by lazy { context.pill(context.getString(R.string.open_accessibility), false, primary) }
 
     init {
         orientation = VERTICAL
@@ -267,9 +271,10 @@ internal class SetupView(
         }, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = -context.dp(18) })
         addView(heading, MATCH_PARENT, WRAP_CONTENT)
         val kind = if (access) SkyView.Scene.ACCESS else SkyView.Scene.SIGN_IN
-        val center = object : FrameLayout(context) {
+        center = object : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                if (getChildAt(0) is VideoView) return
                 val side = minOf(context.dp(if (access) 344 else 280), measuredWidth, measuredHeight)
                 val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)
                 getChildAt(0).measure(exact, exact)
@@ -280,6 +285,40 @@ internal class SetupView(
         addView(detail, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = context.dp(20) })
         addView(action, MATCH_PARENT, WRAP_CONTENT)
         addView(later, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
+    }
+
+    fun showAccessHelp(appInfo: () -> Unit) {
+        if (retry.parent != null) return
+        addGuideVideo()
+        show(context.getString(R.string.access_help_title),
+            context.getString(R.string.access_help, context.getString(R.string.controls_name)),
+            context.getString(R.string.open_app_info), canSkip = true)
+        action.setOnClickListener { appInfo() }
+        addView(retry, indexOfChild(later), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(12)
+        })
+        later.background = null
+        later.setTextColor(muted)
+    }
+
+    private fun addGuideVideo() {
+        center.removeAllViews()
+        center.addView(object : VideoView(context) {
+            override fun onVisibilityAggregated(isVisible: Boolean) {
+                super.onVisibilityAggregated(isVisible)
+                if (isVisible) start() else pause()
+            }
+        }.apply {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
+            setOnPreparedListener { it.isLooping = true }
+            setOnErrorListener { _, _, _ ->
+                // Keep the written instructions and both Settings shortcuts usable.
+                visibility = GONE
+                true
+            }
+            setVideoURI("android.resource://${context.packageName}/${R.raw.allow_restricted_settings}".toUri())
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 
     fun show(title: String, body: String, button: String, canSkip: Boolean = false, busy: Boolean = false) {
