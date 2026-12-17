@@ -111,8 +111,8 @@ class MainActivity : ComponentActivity() {
         out.putLong("controlsDeadline", controlsWait.deadline)
     }
 
-    private fun show(next: Page) {
-        if (::page.isInitialized && page == next) return
+    private fun show(next: Page, rebuild: Boolean = false) {
+        if (::page.isInitialized && page == next && !rebuild) return
         offerWidget = false
         page = next
         val intro = (current as? WelcomeView)?.takeIf {
@@ -151,9 +151,15 @@ class MainActivity : ComponentActivity() {
         when (page) {
             Page.SIGN_IN -> { unwrapped = true; show(Page.WELCOME) }
             Page.ACCESS -> {
-                if (accessStep == AccessStep.RETRY) return showAccessGuide()
-                accessStep = AccessStep.INTRO
-                if (pendingStart) skip() else show(Page.SIGN_IN)
+                if (accessStep != AccessStep.INTRO && controlsEnabled) return finishSetup()
+                when (accessStep) {
+                    AccessStep.RETRY -> showAccessGuide()
+                    AccessStep.GUIDE -> {
+                        accessStep = AccessStep.INTRO
+                        show(Page.ACCESS, rebuild = true)
+                    }
+                    AccessStep.INTRO -> if (pendingStart) skip() else show(Page.SIGN_IN)
+                }
             }
             else -> Unit
         }

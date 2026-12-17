@@ -7,6 +7,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
@@ -22,6 +23,7 @@ import android.text.style.CharacterStyle
 import android.view.Gravity
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.OvershootInterpolator
@@ -258,28 +260,16 @@ internal class SetupView(
     private val action = context.pill("", tap = primary)
     private val later = context.pill("Skip for now", false, skip)
     private val center: FrameLayout
-    private val header = FrameLayout(context)
-    private val skipLink by lazy {
-        context.pill("Skip", false, skip).apply {
-            background = null
-            textSize = 15f
-            setTextColor(muted)
-        }
-    }
 
     init {
         orientation = VERTICAL
         setPagePadding(top = context.dp(4))
-        header.addView(ImageButton(context).apply {
+        addView(ImageButton(context).apply {
             setImageResource(R.drawable.back)
             contentDescription = "Back"
             background = null
             setOnClickListener { back() }
-        }, FrameLayout.LayoutParams(context.dp(48), context.dp(48), Gravity.START))
-        addView(header, LayoutParams(MATCH_PARENT, context.dp(48)).apply {
-            marginStart = -context.dp(18)
-            marginEnd = -context.dp(16)
-        })
+        }, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = -context.dp(18) })
         addView(heading, MATCH_PARENT, WRAP_CONTENT)
         val kind = if (access) SkyView.Scene.ACCESS else SkyView.Scene.SIGN_IN
         center = object : FrameLayout(context) {
@@ -299,14 +289,8 @@ internal class SetupView(
     }
 
     fun showAccessHelp(retrying: Boolean, appInfo: () -> Unit, guide: () -> Unit) {
-        if (skipLink.parent == null) {
-            header.addView(skipLink, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
-            later.background = null
-            later.setTextColor(muted)
-            later.textSize = 15f
-            detail.setTextColor(ink)
-            detail.textSize = 17f
-        }
+        detail.setTextColor(ink)
+        detail.textSize = 17f
         val playingGuide = center.getChildAt(0) is VideoView
         if (retrying) {
             if (playingGuide) {
@@ -317,15 +301,16 @@ internal class SetupView(
             show(context.getString(R.string.retry_title), context.getText(R.string.retry_help),
                 context.getString(R.string.open_accessibility), canSkip = true)
             action.setOnClickListener { primary() }
+            later.background = null
+            later.setTextColor(muted)
+            later.textSize = 15f
             later.setText(R.string.still_blocked)
             later.setOnClickListener { guide() }
         } else {
             if (!playingGuide) addGuideVideo()
             show(context.getString(R.string.access_help_title), context.getText(R.string.access_help),
-                context.getString(R.string.open_app_info), canSkip = true)
+                context.getString(R.string.open_app_info))
             action.setOnClickListener { appInfo() }
-            later.setText(R.string.retry_accessibility)
-            later.setOnClickListener { primary() }
         }
     }
 
@@ -338,6 +323,12 @@ internal class SetupView(
             }
         }.apply {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, context.dp(20).toFloat())
+                }
+            }
+            clipToOutline = true
             setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
             setOnPreparedListener { it.isLooping = true }
             setOnErrorListener { _, _, _ ->
