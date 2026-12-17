@@ -3,12 +3,14 @@ plugins { id("com.android.application") }
 android {
     namespace = "inc.fun.joyride"
     compileSdk = 37
+    // F-Droid requires the APK signature block to omit Play dependency metadata.
+    dependenciesInfo { includeInApk = false }
     defaultConfig {
         applicationId = "inc.fun.joyride"
         minSdk = 33
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.1.17"
+        versionCode = 19
+        versionName = "0.1.18"
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
