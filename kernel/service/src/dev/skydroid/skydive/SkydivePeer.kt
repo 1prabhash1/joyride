@@ -40,7 +40,7 @@ internal class Description : SdpObserver {
 }
 
 internal class SkydivePeer(private val owner: SkydiveForeground, private val task: String,
-    private val permission: Intent, private val width: Int, private val height: Int) : AutoCloseable {
+    private val permission: Intent, private var size: Pair<Int, Int>) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Skydive-WebRTC") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
@@ -138,7 +138,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 } else peer.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
                     RtpTransceiver.RtpTransceiverInit(SEND_ONLY))
                 val source = f.createVideoSource(true).also { video = it }
-                source.adaptOutputFormat(width, height, SkydiveVideo.MAX_FPS)
+                source.adaptOutputFormat(size.first, size.second, SkydiveVideo.MAX_FPS)
                 track = f.createVideoTrack("screen", source)
                 val sender = peer.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(SEND_ONLY)).sender
                 SkydiveVideo.configure(sender)
@@ -178,6 +178,19 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
         }
     }
 
+    // Serialize with activation and shutdown. Resize the existing projection
+    // rather than consuming the single-use screen sharing grant again.
+    fun resize(next: Pair<Int, Int>) {
+        scope.launch {
+            if (closed || next == size) return@launch
+            size = next
+            try {
+                video?.adaptOutputFormat(next.first, next.second, SkydiveVideo.MAX_FPS)
+                capture?.changeCaptureFormat(next.first, next.second, SkydiveVideo.MAX_FPS)
+            } catch (_: Exception) { finish("Screen resize failed") }
+        }
+    }
+
     private fun activate() {
         if (closed) return
         scope.launch {
@@ -185,6 +198,9 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 if (closed) return@launch
                 val capturer = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
                     override fun onStop() = finish(null)
+                    override fun onCapturedContentResize(width: Int, height: Int) {
+                        main.post { if (!closed) owner.observe() }
+                    }
                 })
                 val helper = SurfaceTextureHelper.create("Skydive-screen", egl!!.eglBaseContext)
                 texture = helper
@@ -196,7 +212,7 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 })
                 capture = capturer
                 live = true
-                capturer.startCapture(width, height, SkydiveVideo.MAX_FPS)
+                capturer.startCapture(size.first, size.second, SkydiveVideo.MAX_FPS)
                 if (voice && !closed) {
                     pc!!.setAudioRecording(true)
                     mic!!.setEnabled(true)

@@ -43,6 +43,12 @@ internal class SkydiveVideo(context: EglBase.Context,
     companion object {
         const val MAX_FPS = 30
 
+        // Keep the same pixel budget in both orientations and even H.264 dimensions.
+        fun captureSize(width: Int, height: Int): Pair<Int, Int> {
+            val longEdge = 270 * maxOf(width, height) / minOf(width, height) * 2
+            return if (width > height) longEdge to 540 else 540 to longEdge
+        }
+
         // Desktop commands use picture coordinates. On a slow connection
         // WebRTC should shed frames before changing the screen geometry.
         fun configure(sender: RtpSender) {

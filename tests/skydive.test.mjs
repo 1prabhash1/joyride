@@ -123,6 +123,29 @@ function live(overrides = {}) {
   });
 }
 
+test('live rotation retires portrait input and accepts landscape taps then portrait again', async () => {
+  const frames = [video(1), {...video(2,8),width:1212,height:540}, video(3,9)];
+  const {stream,calls} = await live({skydive_frame:() => frames.shift()});
+  await stream.next({video:true});
+  await stream.next({video:true});
+  const stale = await stream.receive(commands(1,ready('old',move(41,52))));
+  assert.equal(stale.results[0].code,'stale_context');
+  await stream.receive(commands(2,ready('wide',move(1100,250),2),ready('tap',click,2)));
+  await stream.next({video:true});
+  await stream.receive(commands(3,ready('tall',move(250,1100),3),ready('tap2',click,3)));
+  assert.deepEqual(calls.filter(c => c.op === 'click').map(({params:p}) => [p.x,p.y,p.input_window]),
+    [[1100,250,8],[250,1100,9]]);
+  assert.ok(!calls.some(c => c.op === 'skydive_stop'));
+  await stream.stop();
+});
+
+test('live resize without a fresh input window still fails closed', async () => {
+  const frames = [video(1), {...video(2),width:1212,height:540}];
+  const {stream} = await live({skydive_frame:() => frames.shift()});
+  await stream.next({video:true});
+  await assert.rejects(stream.next({video:true}), /geometry/);
+});
+
 const stopTurn = {type:'computer.stop'}, hangup = {type:'computer.hangup'};
 const press = {type:'computer.press',key:'Enter'};
 

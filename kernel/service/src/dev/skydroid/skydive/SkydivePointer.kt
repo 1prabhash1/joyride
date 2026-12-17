@@ -126,6 +126,12 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        if (oldw > 0 && oldh > 0) {
+            cursor.animate().cancel()
+            cursor.alpha = 0f
+            destination = null
+            if (connecting) greetingPending = true else dismissGreeting()
+        }
         showIfReady()
     }
 

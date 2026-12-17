@@ -45,6 +45,9 @@ class LoopbackTest {
         val egl = EglBase.create()
         val stamp = CompletableDeferred<Long>()
         val decoded = CompletableDeferred<Unit>()
+        val epoch = java.util.concurrent.atomic.AtomicLong(7)
+        val sizes = Channel<Pair<Int, Int>>(Channel.CONFLATED)
+        val pictures = Channel<Pair<Long,Long>>(Channel.CONFLATED)
         val rates = InstrumentationRegistry.getArguments().getString("motion")?.split(",")?.map { it.toInt() }.orEmpty()
         val probe = if (rates.isNotEmpty()) MotionProbe() else null
         val ready = CompletableDeferred<Unit>()
@@ -57,9 +60,10 @@ class LoopbackTest {
             }
             ack(true)
         }
-        val encoder = SkydiveVideo(egl.eglBaseContext, { 7L }, { epoch, time, w, h ->
+        val encoder = SkydiveVideo(egl.eglBaseContext, epoch::get, { window, time, w, h ->
             calls.post("frame", JSONObject().put("frame_id", time).put("input_video_capture_ntp_ms", time)
-                .put("width", w).put("height", h).put("input_window", epoch))
+                .put("width", w).put("height", h).put("input_window", window))
+            pictures.trySend(window to time)
             stamp.complete(time)
         }, { stamp.completeExceptionally(IllegalStateException("Encoder failed")) })
         assertTrue("No hardware encoder", encoder.supportedCodecs.isNotEmpty())
@@ -68,7 +72,10 @@ class LoopbackTest {
         val observer = PeerEvents()
         val receiver = object : PeerEvents() {
             override fun onTrack(transceiver: RtpTransceiver) {
-                (transceiver.receiver.track() as? VideoTrack)?.addSink { if (!decoded.complete(Unit)) probe?.received(it) }
+                (transceiver.receiver.track() as? VideoTrack)?.addSink {
+                    sizes.trySend(it.rotatedWidth to it.rotatedHeight)
+                    if (!decoded.complete(Unit)) probe?.received(it)
+                }
             }
         }
         val config = PeerConnection.RTCConfiguration(emptyList()).apply {
@@ -142,6 +149,25 @@ class LoopbackTest {
                 server.text(command.replace("\"1\"","\"2\"").replace("seq\":1", "seq\":2"))
                 client.text(sent.receive())
                 assertEquals("skipped", JSONObject(messages.receive()).getJSONArray("results").getJSONObject(0).getString("status"))
+                if (probe == null) for ((w,h) in listOf(1212 to 540, 540 to 1212)) {
+                    calls.post("interrupt")
+                    val window = epoch.incrementAndGet()
+                    source.adaptOutputFormat(w, h, SkydiveVideo.MAX_FPS)
+                    val feed = launch {
+                        while (isActive) {
+                            val frame = VideoFrame(JavaI420Buffer.allocate(w,h), 0, System.nanoTime())
+                            source.capturerObserver.onFrameCaptured(frame)
+                            frame.release()
+                            delay(67)
+                        }
+                    }
+                    while (sizes.receive() != (w to h)) continue
+                    feed.cancelAndJoin()
+                    var picture = pictures.receive()
+                    while (picture.first != window) picture = pictures.receive()
+                    server.text("""{"type":"computer.label.updated","label":"Rotated","input_video_capture_ntp_ms":${picture.second}}""")
+                    assertEquals("Rotated", received.receive())
+                }
                 probe?.run(egl.eglBaseContext, a, source, rates)
             }
         } finally {

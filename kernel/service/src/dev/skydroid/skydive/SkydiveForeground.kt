@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.*
 import android.util.Log
@@ -67,18 +68,16 @@ class SkydiveForeground : android.app.Service() {
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
             screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
-            require(screen.width() < screen.height())
             controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"))
             gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
-            val height = (540.0 * screen.height() / screen.width() / 2).toInt() * 2
-            peer = SkydivePeer(this, task, projection, 540, height).also { it.start() }
+            peer = SkydivePeer(this, task, projection, captureSize()).also { it.start() }
             main.postDelayed(deadline, handshake.toLong())
             main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
                 transport.getLong("skydiveCallMs"))
-        } catch (_: Exception) { end("Start in portrait with app control enabled") }
+        } catch (_: Exception) { end("Could not start screen sharing. Check app control and try again.") }
         return START_NOT_STICKY
     }
 
@@ -91,12 +90,27 @@ class SkydiveForeground : android.app.Service() {
         Log.i("Joyride", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
 
+    private fun captureSize() = SkydiveVideo.captureSize(screen.width(), screen.height())
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::screen.isInitialized) observe()
+    }
+
     fun observe() {
         if (active !== this) return
-        if (ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds != screen)
-            return end("Screen geometry changed")
+        val bounds = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
+        val resized = bounds != screen
         val next = runCatching { ax.target() }.getOrNull()
-        if (target == next) return
+        if (!resized && target == next) return
+        if (resized) {
+            // The gesture mapper shares this Rect. Invalidate old coordinates even
+            // when the same app and focused view survive rotation.
+            screen.set(bounds)
+            w = 0
+            h = 0
+            peer?.resize(captureSize())
+        }
         controls?.targetChanged(next != null)
         target = next
         interruptInput()
@@ -110,7 +124,9 @@ class SkydiveForeground : android.app.Service() {
 
     fun frame(epoch: Long, stamp: Long, width: Int, height: Int): Boolean {
         if (active !== this || epoch != generation || epoch < 0) return false
-        if (count > 0 && (w != width || h != height)) {
+        // The encoder can still have a picture from the previous orientation queued.
+        if ((width > height) != (screen.width() > screen.height())) return false
+        if (w != 0 && (w != width || h != height)) {
             end("Video resolution changed")
             return false
         }
@@ -133,7 +149,7 @@ class SkydiveForeground : android.app.Service() {
         }
         observe()
         val window = target ?: return done(false)
-        if (p.optLong("input_window", -1) != generation || count == 0) return done(false)
+        if (p.optLong("input_window", -1) != generation || w == 0) return done(false)
         // Shortcuts and typing can start an action without moving the pointer.
         if (method == "press_key" || method == "type_text") controls?.dismissGreeting()
         try {

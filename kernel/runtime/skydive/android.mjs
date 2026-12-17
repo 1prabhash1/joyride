@@ -136,7 +136,11 @@ export async function openSkydive(app, call, signal, task, onFailure, retainDisp
           (!keyFrame && !refreshed && frame_id === frame?.deviceFrame)
           || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
           || !image.data || image.mimeType !== mimeType) throw Error('Invalid frame');
-      if (frame && (width !== frame.width || height !== frame.height)) throw Error('Display geometry changed');
+      // Android rotates the live projection in place and issues a new input
+      // window. Only that boundary can authorize a change of picture coordinates.
+      if (frame && (width !== frame.width || height !== frame.height) &&
+          !(foreground && video && Number.isSafeInteger(image.input_window) &&
+            image.input_window > frame.input_window)) throw Error('Display geometry changed');
       // Retain only metadata. Animation need not invalidate the command, but a
       // different window or a previously dispatched gesture changes the target.
       if (image.input_window !== frame?.input_window) {
