@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 3. Tap **Enable app access**, then turn on [**Joyride Controls**](docs/controls.jpg) in Android’s Accessibility settings.
 4. Tap **Start**.
 
-To launch from Quick Settings, open the **•••** menu, choose **Add to Quick Settings**, and confirm. Tap the Joyride tile to start a session.
+To launch from Quick Settings, open the **•••** menu, choose **Add to Quick Settings**, and confirm. Tap the Joyride tile to start a session. When it shows **Active**, tap it again to stop sharing.
 
 To add a home screen widget, open the **•••** menu and choose [**Add Widget to Home**](docs/widget.png). Tap Joy in the widget to start a session. The widget stays empty until the session ends and Joy returns.
 
@@ -23,7 +23,7 @@ During a session, Joyride shares your screen and microphone audio with OpenAI. R
 
 ## Develop
 
-Use JDK 21, Android SDK 37, Build Tools 37.0.0, and Node 24+. Set `JAVA_HOME` and `ANDROID_HOME`.
+Use JDK 21, Android SDK 37, Build Tools 37.0.0 or 36.0.0, and Node 24+. Set `JAVA_HOME` and `ANDROID_HOME`.
 
 For a debug build, run `./gradlew assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk`.
 

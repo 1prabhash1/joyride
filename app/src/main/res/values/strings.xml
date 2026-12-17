@@ -7,6 +7,10 @@
     <string name="controls_timeout">Joyride Controls didn’t connect. Tap Start to try again.</string>
     <string name="controls_hint">Tap %1$s.\nBlocked? Return to Joyride.</string>
     <string name="home_credit">An experiment by <a href="https://x.com/fundotinc">fun.inc</a>\nNot affiliated with OpenAI</string>
+    <string name="how_it_works">How this works</string>
+    <string name="what_you_share">What you share</string>
+    <string name="what_you_share_body">During a session, Joyride sends your screen and microphone audio to OpenAI. Joyride’s developers don’t receive your screen or audio.</string>
+    <string name="got_it">Got it</string>
     <string name="more_options">More options</string>
     <string name="replay_setup">Replay setup</string>
     <string name="sign_out">Sign out</string>
@@ -14,6 +18,8 @@
     <string name="widget_description">Start a voice session with Joy.</string>
     <string name="add_widget">Add Widget to Home</string>
     <string name="add_tile">Add to Quick Settings</string>
+    <string name="tile_active">Active</string>
+    <string name="tile_inactive">Inactive</string>
     <string name="tile_already_added">Joyride is already in Quick Settings.</string>
     <string name="manual_tile">Open Quick Settings, tap Edit, and add Joyride.</string>
     <string name="manual_widget">Touch and hold an empty spot on your Home screen, then choose Widgets → Joyride → Start Joyride.</string>

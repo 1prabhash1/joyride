@@ -2,6 +2,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}"
+tools="$ANDROID_HOME/build-tools/37.0.0"
+if [ ! -d "$tools" ]; then
+    tools="$ANDROID_HOME/build-tools/36.0.0"
+fi
+if [ ! -x "$tools/zipalign" ] || [ ! -x "$tools/apksigner" ]; then
+    echo "Install Android Build Tools 37.0.0 or 36.0.0" >&2
+    exit 1
+fi
 keydir=${SKYDROID_KEY_DIR:-"$HOME/.local/share/skydroid"}
 export SKYDROID_STORE="$keydir/release.p12"
 test -r "$keydir/password" && test -r "$SKYDROID_STORE" || {
@@ -14,7 +22,6 @@ node --test tests/*.test.mjs
 ./gradlew testDebugUnitTest lintRelease assembleRelease
 out=app/build/outputs/apk/release
 apk="$out/app-release.apk"
-tools="$ANDROID_HOME/build-tools/37.0.0"
 "$tools/zipalign" -c -P 16 4 "$apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 cd "$out"

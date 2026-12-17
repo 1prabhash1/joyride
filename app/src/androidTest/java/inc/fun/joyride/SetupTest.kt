@@ -4,8 +4,10 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.SystemClock
+import android.service.quicksettings.TileService
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
 import android.text.style.CharacterStyle
@@ -89,7 +91,7 @@ class SetupTest {
             val welcome = WelcomeView(context, false) {}
             val signIn = SetupView(context, false, {}, {}, {}).apply { show("ChatGPT", "", "Sign in with ChatGPT") }
             val access = SetupView(context, true, {}, {}, {}).apply { show("Apps", "", "Enable app access", true) }
-            val home = HomeView(context, {}, {}, {})
+            val home = HomeView(context, {}, {}, {}, {})
             val next = welcome.footer("Next")
             assertEquals(height - context.dp(24), next.bottom)
             assertEquals(next, signIn.footer("Sign in with ChatGPT"))
@@ -105,7 +107,7 @@ class SetupTest {
             val host = object : ContextWrapper(context) {
                 override fun startActivity(intent: Intent) { opened = intent }
             }
-            val credit = HomeView(host, {}, {}, {}).descendants().filterIsInstance<TextView>()
+            val credit = HomeView(host, {}, {}, {}, {}).descendants().filterIsInstance<TextView>()
                 .single { it.text.toString() == "An experiment by fun.inc\nNot affiliated with OpenAI" }
             val text = credit.text as Spanned
             val link = credit.urls.single()
@@ -169,6 +171,28 @@ class SetupTest {
         }
     }
 
+    @Test fun howItWorksExplainsSharingAndReturnsToHome() = withSetup(true, true, true) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { assertTrue(it.button("How this works").performClick()) }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val panel = WindowInspector.getGlobalWindowViews().single { root ->
+                    root.findViewById<TextView>(android.R.id.message) != null
+                }
+                val copy = panel.findViewById<TextView>(android.R.id.message).text.toString()
+                assertTrue(copy.contains("screen and microphone audio to OpenAI"))
+                assertTrue(panel.descendants().filterIsInstance<TextView>().any { it.text.toString() == "What you share" })
+                assertFalse(copy.contains("How Joy helps"))
+                assertTrue(copy.contains("Joyride’s developers don’t receive your screen or audio."))
+                assertFalse(copy.contains("Ask Joy"))
+                assertFalse(copy.contains("How to stop"))
+                assertTrue(panel.findViewById<Button>(android.R.id.button1).performClick())
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { assertTrue(it.button("Start").isEnabled) }
+        }
+    }
+
     @Test fun skipPersistsAndStartCanRecoverAccess() = withSetup(true, true) {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -180,7 +204,7 @@ class SetupTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { a ->
                 assertTrue(setup.getBoolean("finished", false))
-                assertEquals(1, a.controls().filterIsInstance<Button>().count())
+                assertTrue(a.button("How this works").isEnabled)
                 assertTrue(a.controls().none { it is EditText })
                 val start = a.button("Start")
                 assertEquals("Start Joyride with voice", start.contentDescription)
@@ -234,8 +258,9 @@ class SetupTest {
     }
 
     @Test fun quickSettingsTileIsDiscoverableAndSystemProtected() {
-        val query = Intent(android.service.quicksettings.TileService.ACTION_QS_TILE).setPackage(context.packageName)
-        val service = context.packageManager.queryIntentServices(query, 0).single().serviceInfo
+        val query = Intent(TileService.ACTION_QS_TILE).setPackage(context.packageName)
+        val service = context.packageManager.queryIntentServices(query, PackageManager.GET_META_DATA).single().serviceInfo
+        assertTrue(service.metaData.getBoolean(TileService.META_DATA_TOGGLEABLE_TILE))
         assertEquals(StartTile::class.java.name, service.name)
         assertTrue(service.exported)
         assertEquals(android.Manifest.permission.BIND_QUICK_SETTINGS_TILE, service.permission)
