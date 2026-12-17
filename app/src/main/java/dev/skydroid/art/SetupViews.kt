@@ -258,17 +258,28 @@ internal class SetupView(
     private val action = context.pill("", tap = primary)
     private val later = context.pill("Skip for now", false, skip)
     private val center: FrameLayout
-    private val retry by lazy { context.pill(context.getString(R.string.open_accessibility), false, primary) }
+    private val header = FrameLayout(context)
+    private val skipLink by lazy {
+        context.pill("Skip", false, skip).apply {
+            background = null
+            textSize = 15f
+            setTextColor(muted)
+        }
+    }
 
     init {
         orientation = VERTICAL
         setPagePadding(top = context.dp(4))
-        addView(ImageButton(context).apply {
+        header.addView(ImageButton(context).apply {
             setImageResource(R.drawable.back)
             contentDescription = "Back"
             background = null
             setOnClickListener { back() }
-        }, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = -context.dp(18) })
+        }, FrameLayout.LayoutParams(context.dp(48), context.dp(48), Gravity.START))
+        addView(header, LayoutParams(MATCH_PARENT, context.dp(48)).apply {
+            marginStart = -context.dp(18)
+            marginEnd = -context.dp(16)
+        })
         addView(heading, MATCH_PARENT, WRAP_CONTENT)
         val kind = if (access) SkyView.Scene.ACCESS else SkyView.Scene.SIGN_IN
         center = object : FrameLayout(context) {
@@ -287,18 +298,35 @@ internal class SetupView(
         addView(later, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
     }
 
-    fun showAccessHelp(appInfo: () -> Unit) {
-        if (retry.parent != null) return
-        addGuideVideo()
-        show(context.getString(R.string.access_help_title),
-            context.getString(R.string.access_help, context.getString(R.string.controls_name)),
-            context.getString(R.string.open_app_info), canSkip = true)
-        action.setOnClickListener { appInfo() }
-        addView(retry, indexOfChild(later), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = context.dp(12)
-        })
-        later.background = null
-        later.setTextColor(muted)
+    fun showAccessHelp(retrying: Boolean, appInfo: () -> Unit, guide: () -> Unit) {
+        if (skipLink.parent == null) {
+            header.addView(skipLink, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.END))
+            later.background = null
+            later.setTextColor(muted)
+            later.textSize = 15f
+            detail.setTextColor(ink)
+            detail.textSize = 17f
+        }
+        val playingGuide = center.getChildAt(0) is VideoView
+        if (retrying) {
+            if (playingGuide) {
+                center.removeAllViews()
+                center.addView(context.illustration(SkyView.Scene.ACCESS),
+                    FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+            }
+            show(context.getString(R.string.retry_title), context.getText(R.string.retry_help),
+                context.getString(R.string.open_accessibility), canSkip = true)
+            action.setOnClickListener { primary() }
+            later.setText(R.string.still_blocked)
+            later.setOnClickListener { guide() }
+        } else {
+            if (!playingGuide) addGuideVideo()
+            show(context.getString(R.string.access_help_title), context.getText(R.string.access_help),
+                context.getString(R.string.open_app_info), canSkip = true)
+            action.setOnClickListener { appInfo() }
+            later.setText(R.string.retry_accessibility)
+            later.setOnClickListener { primary() }
+        }
     }
 
     private fun addGuideVideo() {
@@ -313,7 +341,7 @@ internal class SetupView(
             setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
             setOnPreparedListener { it.isLooping = true }
             setOnErrorListener { _, _, _ ->
-                // Keep the written instructions and both Settings shortcuts usable.
+                // Keep the written instructions and Settings shortcut usable.
                 visibility = GONE
                 true
             }
@@ -321,7 +349,7 @@ internal class SetupView(
         }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 
-    fun show(title: String, body: String, button: String, canSkip: Boolean = false, busy: Boolean = false) {
+    fun show(title: String, body: CharSequence, button: String, canSkip: Boolean = false, busy: Boolean = false) {
         heading.text = title
         detail.text = body
         action.text = button

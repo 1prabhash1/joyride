@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var page: Page
     private var unwrapped = false
     private var awaitingLogin = false
-    private var awaitingAccess = false
+    private enum class AccessStep { INTRO, GUIDE, RETRY }
+    private var accessStep = AccessStep.INTRO
     private var accessDenied = false
     private var widgetStart = false
     private var offerWidget = false
@@ -82,7 +83,7 @@ class MainActivity : ComponentActivity() {
         setContentView(container)
         unwrapped = state?.getBoolean("unwrapped") == true
         awaitingLogin = state?.getBoolean("awaitingLogin") ?: signing
-        awaitingAccess = state?.getBoolean("awaitingAccess") == true
+        accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
         pendingStart = state?.getBoolean("pendingStart") == true
         controlsWait.deadline = state?.getLong("controlsDeadline") ?: 0L
         accessDenied = state?.getBoolean("accessDenied") == true
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
         out.putString("page", page.name)
         out.putBoolean("unwrapped", (current as? WelcomeView)?.unwrapped ?: unwrapped)
         out.putBoolean("awaitingLogin", awaitingLogin)
-        out.putBoolean("awaitingAccess", awaitingAccess)
+        out.putString("accessStep", accessStep.name)
         out.putBoolean("accessDenied", accessDenied)
         out.putBoolean("widgetStart", widgetStart)
         out.putBoolean("pendingStart", pendingStart)
@@ -150,7 +151,8 @@ class MainActivity : ComponentActivity() {
         when (page) {
             Page.SIGN_IN -> { unwrapped = true; show(Page.WELCOME) }
             Page.ACCESS -> {
-                awaitingAccess = false
+                if (accessStep == AccessStep.RETRY) return showAccessGuide()
+                accessStep = AccessStep.INTRO
                 if (pendingStart) skip() else show(Page.SIGN_IN)
             }
             else -> Unit
@@ -177,7 +179,7 @@ class MainActivity : ComponentActivity() {
             controlsWait.deadline = 0L
             return show(Page.SIGN_IN)
         }
-        if (page == Page.ACCESS && (awaitingAccess || pendingStart) && controlsEnabled) return finishSetup()
+        if (page == Page.ACCESS && (accessStep != AccessStep.INTRO || pendingStart) && controlsEnabled) return finishSetup()
         when (val view = current) {
             is SetupView -> if (page == Page.SIGN_IN) {
                 val title = "I'm powered by ChatGPT"
@@ -191,7 +193,8 @@ class MainActivity : ComponentActivity() {
                 val title = "I can use any app you ask me to"
                 val controls = getString(R.string.controls_name)
                 if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
-                else if (awaitingAccess) view.showAccessHelp(::openAppInfo)
+                else if (accessStep != AccessStep.INTRO)
+                    view.showAccessHelp(accessStep == AccessStep.RETRY, ::openAppInfo, ::showAccessGuide)
                 else view.show(title, getString(R.string.enable_controls, controls),
                     "Enable app access", canSkip = true)
             }
@@ -301,9 +304,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun showAccessGuide() {
+        accessStep = AccessStep.GUIDE
+        refresh()
+    }
+
     private fun openAppInfo() {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            accessStep = AccessStep.RETRY
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "Touch and hold Joyride, then tap App info.", Toast.LENGTH_LONG).show()
         }
@@ -315,7 +324,7 @@ class MainActivity : ComponentActivity() {
             // Stock Settings scrolls to and highlights this preference. Other Settings apps can ignore it.
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .putExtra(":settings:fragment_args_key", controls.flattenToString()))
-            awaitingAccess = true
+            accessStep = AccessStep.GUIDE
             Toast.makeText(this, getString(R.string.controls_hint, getString(R.string.controls_name)),
                 Toast.LENGTH_LONG).show()
         } catch (_: ActivityNotFoundException) {
@@ -329,7 +338,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun finishSetup() {
-        awaitingAccess = false
+        accessStep = AccessStep.INTRO
         setup.edit().putBoolean("finished", true).apply()
         val resumeStart = pendingStart
         pendingStart = false
