@@ -49,6 +49,7 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         if (!layer.isAttachedToWindow) return false
         if (params.optBoolean("clear")) {
             ink.clear()
+            banner.dismiss()
             return true
         }
         return ink.add(params, width, height).also { if (it) pointer.dismissGreeting() }

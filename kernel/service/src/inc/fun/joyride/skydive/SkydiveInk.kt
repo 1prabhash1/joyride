@@ -2,6 +2,7 @@ package inc.`fun`.joyride.skydive
 
 import android.content.Context
 import android.graphics.*
+import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -12,15 +13,32 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Committed artwork is local to one focused window. No bitmap of the underlying app is kept. */
-internal class SkydiveInk(context: Context) : View(context) {
-    private val marks = ArrayDeque<(Canvas) -> Unit>()
+internal class SkydiveInk @JvmOverloads constructor(
+    context: Context,
+    supersededMs: Long = InkMarks.DEFAULT_SUPERSEDED_MS,
+    private val clock: () -> Long = SystemClock::uptimeMillis,
+) : View(context) {
+    private val marks = InkMarks<(Canvas) -> Unit>(supersededMs)
     private val d = resources.displayMetrics.density
     private val safeTop = 44 * d
+    private val expiry = Runnable { prune() }
 
     fun clear() {
-        if (marks.isEmpty()) return
-        marks.clear()
+        removeCallbacks(expiry)
+        if (!marks.clear()) return
         invalidate()
+    }
+
+    internal fun prune() {
+        val removed = marks.prune(clock())
+        scheduleExpiry()
+        if (removed) invalidate()
+    }
+
+    private fun scheduleExpiry() {
+        removeCallbacks(expiry)
+        val next = marks.nextExpiry() ?: return
+        postDelayed(expiry, (next - clock()).coerceAtLeast(1L))
     }
 
     fun add(params: JSONObject, pictureWidth: Int, pictureHeight: Int): Boolean {
@@ -45,19 +63,20 @@ internal class SkydiveInk(context: Context) : View(context) {
             "green" -> 0xff14bd79.toInt()
             else -> runCatching { Color.parseColor(name) or Color.BLACK }.getOrDefault(0xff347aff.toInt())
         }
-        val mark = if (text.isEmpty()) {
+        val now = clock()
+        if (text.isEmpty()) {
             val stroke = Path().apply {
                 moveTo(pixels[0], pixels[1])
                 for (i in 2 until pixels.size step 2) lineTo(pixels[i], pixels[i+1])
             }
             if ((1 until pixels.size step 2).all { pixels[it] + thickness/2 <= safeTop }) return false
-            pen(stroke, pixels, color, thickness)
+            marks.addStroke(pen(stroke, pixels, color, thickness), now)
         } else {
             if (pixels.size != 2 || text.isBlank() || text.length > 8192) return false
-            caption(text, pixels[0], pixels[1], color, thickness)
+            val (box, draw) = caption(text, pixels[0], pixels[1], color, thickness)
+            marks.addCaption(draw, box, now)
         }
-        if (marks.size >= 64) marks.removeFirst()
-        marks.addLast(mark)
+        scheduleExpiry()
         invalidate()
         return true
     }
@@ -85,7 +104,7 @@ internal class SkydiveInk(context: Context) : View(context) {
         }
     }
 
-    private fun caption(text: String, x: Float, y: Float, tint: Int, size: Float): (Canvas) -> Unit {
+    private fun caption(text: String, x: Float, y: Float, tint: Int, size: Float): Pair<InkMarks.Box, (Canvas) -> Unit> {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size.coerceIn(15*d, 32*d)
             typeface = SkydiveBubble.typeface
@@ -106,7 +125,7 @@ internal class SkydiveInk(context: Context) : View(context) {
         val top = (y.roundToInt() - bubble.top).coerceAtMost(height - h - margin).coerceAtLeast(ceil(safeTop).toInt())
         bubble.fit(lines.lineCount, h)
         bubble.setBounds(left, top, left + w, top + h)
-        return { canvas ->
+        return InkMarks.Box(left, top, left + w, top + h) to { canvas ->
             bubble.draw(canvas)
             canvas.save()
             canvas.translate((left + bubble.side).toFloat(), (top + bubble.top).toFloat())
@@ -115,8 +134,13 @@ internal class SkydiveInk(context: Context) : View(context) {
         }
     }
 
+    override fun onDetachedFromWindow() {
+        clear()
+        super.onDetachedFromWindow()
+    }
+
     override fun onDraw(canvas: Canvas) {
         canvas.clipRect(0f, safeTop, width.toFloat(), height.toFloat())
-        for (mark in marks) mark(canvas)
+        marks.forEach { it(canvas) }
     }
 }
