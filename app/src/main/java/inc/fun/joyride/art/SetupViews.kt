@@ -353,7 +353,11 @@ internal class SetupView(
 /** Reuse the setup artwork and controls, with a small lock attached to Joy. */
 private class SkydiveAccessView(context: Context, switch: () -> Unit) :
     LinearLayout(context) {
-    private val detail = context.label("").apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val detail = context.label("").apply {
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        setLinkTextColor(0xff67b3ff.toInt())
+        movementMethod = LinkMovementMethod.getInstance()
+    }
     private val action = context.pill(context.getString(R.string.switch_account), tap = switch)
 
     init {
@@ -371,7 +375,11 @@ private class SkydiveAccessView(context: Context, switch: () -> Unit) :
     }
 
     fun show(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?) {
-        detail.text = if (signing && !finishing) "Finish sign-in in your browser, then return here." else error
+        detail.text = when {
+            signing && !finishing -> "Finish sign-in in your browser, then return here."
+            signing || !error.isNullOrEmpty() -> error
+            else -> context.getText(R.string.skydive_access_detail)
+        }
         detail.visibility = if (detail.text.isEmpty()) GONE else VISIBLE
         action.text = when {
             finishing -> "Finishing sign-in…"

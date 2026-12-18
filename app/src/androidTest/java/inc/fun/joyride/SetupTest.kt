@@ -158,6 +158,12 @@ class SetupTest {
                 val home = activity.window.decorView.descendants().filterIsInstance<HomeView>().single()
                 val texts = home.descendants().filterIsInstance<TextView>().map { it.text.toString() }.toList()
                 assertTrue(context.getString(R.string.skydive_access_title) in texts)
+                val eligibility = home.descendants().filterIsInstance<TextView>().single {
+                    it.text.toString() == context.getString(R.string.skydive_access_detail)
+                }
+                assertTrue(eligibility.isShown)
+                assertTrue(eligibility.movementMethod is LinkMovementMethod)
+                assertEquals("https://openai.com/index/meet-skydive/", eligibility.urls.single().url)
                 assertTrue(context.getString(R.string.switch_account) in texts)
                 assertTrue("Join our Discord" in texts)
                 assertFalse("Back to home" in texts)

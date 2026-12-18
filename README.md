@@ -2,11 +2,15 @@
 
 An experimental port of OpenAI's Skydive to Android. **[Install Here](https://github.com/fundotinc/joyride/releases/latest)**
 
+Joyride requires access to OpenAI’s Skydive, which is currently available to **ChatGPT Pro** users in supported regions outside the EU, Switzerland and the UK. See the [OpenAI announcement](https://openai.com/index/meet-skydive/) for full eligibility criteria.
+
+You’ll also need an ARM64 phone running **Android 13 or later**.
+
 [![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
 
 https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 
-[Install the latest APK](https://github.com/fundotinc/joyride/releases/latest) on an ARM64 phone running Android 13 or later.
+[Install the latest APK](https://github.com/fundotinc/joyride/releases/latest)
 
 ## How to use
 
