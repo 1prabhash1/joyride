@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private val live get() = SkydiveForeground.active != null
     private val connected get() = SkydiveWindows.instance != null
     private val controls by lazy { ComponentName(this, SkydiveWindows::class.java) }
+    private val accessGuide = AccessGuide.current()
     // A service can still be enabled while Android is rebinding it after an update.
     private val controlsEnabled get() = connected || isServiceEnabled(contentResolver, controls)
     private val controlsWait = ControlsWait()
@@ -203,7 +204,7 @@ class MainActivity : ComponentActivity() {
                 val controls = getString(R.string.controls_name)
                 if (controlsEnabled) view.show(title, "You can turn off $controls in Accessibility at any time.", "Continue")
                 else if (accessStep != AccessStep.INTRO)
-                    view.showAccessHelp(accessStep == AccessStep.RETRY, ::openAppInfo, ::showAccessGuide)
+                    view.showAccessHelp(accessStep == AccessStep.RETRY, ::openAppInfo, ::showAccessGuide, accessGuide)
                 else view.show(title, getString(R.string.enable_controls, controls),
                     "Enable app access", canSkip = true)
             }
@@ -345,7 +346,8 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .putExtra(":settings:fragment_args_key", controls.flattenToString()))
             accessStep = AccessStep.GUIDE
-            Toast.makeText(this, getString(R.string.controls_hint, getString(R.string.controls_name)),
+            val hint = if (accessGuide == AccessGuide.ANDROID) R.string.controls_hint else R.string.galaxy_hint
+            Toast.makeText(this, getString(hint, getString(R.string.controls_name)),
                 Toast.LENGTH_LONG).show()
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "Open Accessibility in Android Settings.", Toast.LENGTH_LONG).show()

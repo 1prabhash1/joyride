@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
 import android.service.quicksettings.TileService
@@ -20,13 +21,16 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.VideoView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import inc.`fun`.joyride.art.HomeView
+import inc.`fun`.joyride.art.GalaxyGuideView
 import inc.`fun`.joyride.art.SetupView
 import inc.`fun`.joyride.art.WelcomeView
 import inc.`fun`.joyride.art.dp
 import inc.`fun`.joyride.skydive.SkydiveWindows
+import java.util.Locale
 import org.junit.Assert.*
 import org.junit.Assume.assumeFalse
 import org.junit.Test
@@ -98,6 +102,54 @@ class SetupTest {
             assertEquals(next, access.footer("Skip for now"))
             assertEquals(welcome.footer("Drag the blue dot to open the package").top,
                 home.footer(context.getString(R.string.home_credit)).top)
+        }
+    }
+
+    @Test fun galaxyGuideKeepsSettingsAndRetryActionsDistinct() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            for (profile in AccessGuide.entries.filter { it != AccessGuide.ANDROID }) {
+                val config = Configuration(context.resources.configuration).apply { setLocale(Locale.KOREA) }
+                val korean = context.createConfigurationContext(config)
+                val taps = mutableListOf<String>()
+                val view = SetupView(korean, true, {}, { taps.add("access") }, { taps.add("skip") })
+                fun press(label: String) {
+                    val button = view.descendants().filterIsInstance<Button>().single { it.text == label }
+                    assertEquals(View.VISIBLE, button.visibility)
+                    assertTrue(button.performClick())
+                }
+                fun help(retry: Boolean) = view.showAccessHelp(retry, { taps.add("info") }, { taps.add("guide") }, profile)
+                view.show("I can use any app you ask me to", "", "Enable app access", canSkip = true)
+                assertTrue(view.descendants().none { it is GalaxyGuideView || it is VideoView })
+                press("Skip for now")
+                press("Enable app access")
+                help(false)
+                val animation = view.descendants().filterIsInstance<GalaxyGuideView>().single()
+                help(false)
+                assertSame(animation, view.descendants().filterIsInstance<GalaxyGuideView>().single())
+                assertTrue(view.descendants().none { it is VideoView })
+                press("Open Accessibility")
+                press("Open App info")
+                help(true)
+                assertTrue(view.descendants().none { it is GalaxyGuideView || it is VideoView })
+                assertTrue(view.descendants().filterIsInstance<TextView>().any { "Scroll to Installed apps" in it.text })
+                press("Open Accessibility")
+                press("Still blocked?")
+                help(false)
+                press("Open App info")
+                assertEquals(1, view.descendants().count { it is GalaxyGuideView })
+                assertEquals(listOf("skip", "access", "access", "info", "access", "guide", "info"), taps)
+            }
+        }
+    }
+
+    @Test fun stockGuideStillUsesVideoOnlyForRestrictedSettings() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = SetupView(context, true, {}, {}, {})
+            assertTrue(view.descendants().none { it is GalaxyGuideView || it is VideoView })
+            view.showAccessHelp(false, {}, {})
+            assertEquals(1, view.descendants().count { it is VideoView })
+            view.showAccessHelp(true, {}, {})
+            assertTrue(view.descendants().none { it is VideoView })
         }
     }
 
@@ -175,8 +227,12 @@ class SetupTest {
         assumeFalse(SkydiveWindows.instance != null)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.awaitText("I can use any app you ask me to")
-            scenario.awaitText("Turn on Joyride Controls to let Joy use any apps you have installed.")
-            scenario.onActivity { it.button("Skip for now").performClick() }
+            scenario.awaitText(context.getString(R.string.enable_controls, context.getString(R.string.controls_name)))
+            scenario.onActivity { a ->
+                assertTrue(a.controls().none { it is GalaxyGuideView || it is VideoView })
+                assertTrue(a.button("Enable app access").isEnabled)
+                a.button("Skip for now").performClick()
+            }
             scenario.awaitText("Start")
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -272,7 +328,7 @@ class SetupTest {
         assumeFalse(SkydiveWindows.instance != null)
         val provider = AppWidgetManager.getInstance(context).installedProviders
             .single { it.provider.packageName == context.packageName }
-        assertEquals("Joyride", context.applicationInfo.loadLabel(context.packageManager).toString())
+        assertEquals(context.getString(R.string.app_name), context.applicationInfo.loadLabel(context.packageManager).toString())
         assertEquals("Start Joyride", provider.loadLabel(context.packageManager))
         assertEquals("Start a voice session with Joy.", provider.loadDescription(context).toString())
         assertEquals(1, provider.targetCellWidth)

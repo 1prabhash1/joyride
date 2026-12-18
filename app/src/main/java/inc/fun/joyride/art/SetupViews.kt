@@ -18,6 +18,7 @@ import android.media.AudioManager
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.method.LinkMovementMethod
 import android.text.style.CharacterStyle
 import android.view.Gravity
@@ -29,6 +30,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 import androidx.core.net.toUri
+import inc.`fun`.joyride.AccessGuide
 import inc.`fun`.joyride.R
 import kotlin.math.roundToInt
 
@@ -275,7 +277,7 @@ internal class SetupView(
         center = object : FrameLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                if (getChildAt(0) is VideoView) return
+                if (getChildAt(0) is VideoView || getChildAt(0) is GalaxyGuideView) return
                 val side = minOf(context.dp(if (access) 344 else 280), measuredWidth, measuredHeight)
                 val exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY)
                 getChildAt(0).measure(exact, exact)
@@ -288,26 +290,43 @@ internal class SetupView(
         addView(later, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(12) })
     }
 
-    fun showAccessHelp(retrying: Boolean, appInfo: () -> Unit, guide: () -> Unit) {
+    fun showAccessHelp(retrying: Boolean, appInfo: () -> Unit, guide: () -> Unit,
+                       profile: AccessGuide = AccessGuide.ANDROID) {
         detail.setTextColor(ink)
         detail.textSize = 17f
-        val playingGuide = center.getChildAt(0) is VideoView
+        val galaxy = profile != AccessGuide.ANDROID
+        val artwork = center.getChildAt(0)
+        val controls = context.getString(R.string.controls_name)
+        if (retrying || galaxy) {
+            later.background = null
+            later.setTextColor(muted)
+            later.textSize = 15f
+        }
         if (retrying) {
-            if (playingGuide) {
+            if (artwork is VideoView || artwork is GalaxyGuideView) {
                 center.removeAllViews()
                 center.addView(context.illustration(SkyView.Scene.ACCESS),
                     FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
             }
-            show(context.getString(R.string.retry_title), context.getText(R.string.retry_help),
+            val retry = if (galaxy) context.getString(R.string.galaxy_retry, controls)
+                else TextUtils.expandTemplate(context.getText(R.string.retry_help), controls)
+            show(context.getString(R.string.retry_title), retry,
                 context.getString(R.string.open_accessibility), canSkip = true)
             action.setOnClickListener { primary() }
-            later.background = null
-            later.setTextColor(muted)
-            later.textSize = 15f
             later.setText(R.string.still_blocked)
             later.setOnClickListener { guide() }
+        } else if (galaxy) {
+            if (artwork !is GalaxyGuideView) {
+                center.removeAllViews()
+                center.addView(GalaxyGuideView(context, profile), MATCH_PARENT, MATCH_PARENT)
+            }
+            show(context.getString(R.string.access_help_title), context.getString(R.string.galaxy_help, controls),
+                context.getString(R.string.open_app_info), canSkip = true)
+            action.setOnClickListener { appInfo() }
+            later.setText(R.string.open_accessibility)
+            later.setOnClickListener { primary() }
         } else {
-            if (!playingGuide) addGuideVideo()
+            if (artwork !is VideoView) addGuideVideo()
             show(context.getString(R.string.access_help_title), context.getText(R.string.access_help),
                 context.getString(R.string.open_app_info))
             action.setOnClickListener { appInfo() }
