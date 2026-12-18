@@ -163,16 +163,18 @@ class SetupTest {
                 }
                 assertTrue(eligibility.isShown)
                 assertTrue(eligibility.movementMethod is LinkMovementMethod)
-                assertEquals("https://openai.com/index/meet-skydive/", eligibility.urls.single().url)
+                assertEquals("https://help.openai.com/en/articles/20001745", eligibility.urls.single().url)
                 assertTrue(context.getString(R.string.switch_account) in texts)
                 assertTrue("Join our Discord" in texts)
-                assertFalse("Back to home" in texts)
+                assertTrue("Back to home" in texts)
                 assertTrue(home.descendants().none { it is Button && it.text == "Start" && it.parent is View &&
                     (it.parent as View).visibility == View.VISIBLE })
             }
             checkHome()
             scenario.recreate()
             checkHome()
+            scenario.onActivity { it.button("Back to home").performClick() }
+            scenario.awaitText("Start")
             assertEquals("test-only", account.getString("session", null))
         }
     }
@@ -214,7 +216,8 @@ class SetupTest {
                     val list = WindowInspector.getGlobalWindowViews().asSequence()
                         .flatMap { it.descendants() }.filterIsInstance<ListView>().single { it.isShown }
                     val labels = (0 until list.count).map { (list.getItemAtPosition(it) as MenuItem).title }
-                    assertEquals(listOf("Add Widget to Home", "Add to Quick Settings", "Replay setup", "Sign out"), labels)
+                    assertEquals(listOf("Add Widget to Home", "Add to Quick Settings", "Replay setup",
+                        "Switch account or workspace", "Sign out"), labels)
                     val anchor = a.controls().single { it.contentDescription == "More options" }
                     val buttonPosition = IntArray(2).also(anchor::getLocationOnScreen)
                     val menuPosition = IntArray(2).also(list::getLocationOnScreen)

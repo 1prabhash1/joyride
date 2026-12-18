@@ -42,6 +42,12 @@ android {
             if (releaseStore != null) signingConfig = signingConfigs.getByName("prototype")
         }
         debug { applicationIdSuffix = ".debug" }
+        // Install the independently signed build alongside upstream Joyride.
+        create("workspace") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".workspace"
+            versionNameSuffix = "-workspace"
+        }
     }
 }
 

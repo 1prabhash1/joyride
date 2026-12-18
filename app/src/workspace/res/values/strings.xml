@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name" translatable="false">Joyride Workspace</string>
+    <string name="controls_name">Joyride Workspace Controls</string>
+    <string name="controls_wait">Connecting to Joyride Workspace Controls…</string>
+    <string name="controls_timeout">Joyride Workspace Controls didn’t connect. Tap Start to try again.</string>
+    <string name="retry_help">Tap <b>Joyride Workspace Controls</b>, then turn on\n<b>Use Joyride Workspace Controls</b>.</string>
+</resources>

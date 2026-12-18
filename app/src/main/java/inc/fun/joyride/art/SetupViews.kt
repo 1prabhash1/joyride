@@ -351,14 +351,16 @@ internal class SetupView(
 }
 
 /** Reuse the setup artwork and controls, with a small lock attached to Joy. */
-private class SkydiveAccessView(context: Context, switch: () -> Unit) :
+private class SkydiveAccessView(context: Context, switch: () -> Unit, back: () -> Unit) :
     LinearLayout(context) {
+    private val title = context.title("")
     private val detail = context.label("").apply {
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         setLinkTextColor(0xff67b3ff.toInt())
         movementMethod = LinkMovementMethod.getInstance()
     }
     private val action = context.pill(context.getString(R.string.switch_account), tap = switch)
+    private val home = context.pill(context.getString(R.string.back_to_home), primary = false, tap = back)
 
     init {
         orientation = VERTICAL
@@ -366,15 +368,18 @@ private class SkydiveAccessView(context: Context, switch: () -> Unit) :
         setPadding(context.dp(30), 0, context.dp(30), 0)
         val side = context.dp(204)
         addView(AccessArt(context), side, side)
-        addView(context.title(context.getString(R.string.skydive_access_title)), MATCH_PARENT, WRAP_CONTENT)
+        addView(title, MATCH_PARENT, WRAP_CONTENT)
         addView(detail, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(10) })
         addView(action, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             topMargin = context.dp(24)
             action.setPadding(context.dp(28), context.dp(12), context.dp(28), context.dp(12))
         })
+        addView(home, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = context.dp(10) })
     }
 
     fun show(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?) {
+        title.setText(if (signing) R.string.switch_account else R.string.skydive_access_title)
+        home.visibility = if (signing) GONE else VISIBLE
         detail.text = when {
             signing && !finishing -> "Finish sign-in in your browser, then return here."
             signing || !error.isNullOrEmpty() -> error
@@ -516,11 +521,11 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
         status.offsetTopAndBottom(control.bottom + context.dp(16) - status.top)
     }
 
-    fun showAccessDenied(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?, switch: () -> Unit) {
+    fun showAccount(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?, switch: () -> Unit, back: () -> Unit) {
         control.visibility = GONE
         status.visibility = GONE
         menu.visibility = if (signing) INVISIBLE else VISIBLE
-        val panel = access ?: SkydiveAccessView(context, switch).also {
+        val panel = access ?: SkydiveAccessView(context, switch, back).also {
             access = it
             addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         }

@@ -1,8 +1,8 @@
 # <img src="docs/icon.svg" width="40" height="40" align="absmiddle" alt=""> Joyride
 
-An experimental port of OpenAI's Skydive to Android. **[Install Here](https://github.com/fundotinc/joyride/releases/latest)**
+Joyride Workspace is an independent build of [Joyride](https://github.com/fundotinc/joyride), an experimental Android client for OpenAI’s Skydive. It installs alongside the original app and has its own login and Android permissions.
 
-Joyride requires access to OpenAI’s Skydive, which is currently available to **ChatGPT Pro** users in supported regions outside the EU, Switzerland and the UK. See the [OpenAI announcement](https://openai.com/index/meet-skydive/) for full eligibility criteria.
+Sign in to a ChatGPT account or workspace where OpenAI has enabled Skydive. [OpenAI’s eligibility guide](https://help.openai.com/en/articles/20001745) covers Pro and Business Premium, including regional restrictions. Eligible Plus and Business Standard users may have a [limited promotional offer](https://help.openai.com/en/articles/20001753). OpenAI documents desktop support only. Access through this Android client is experimental.
 
 You’ll also need an ARM64 phone running **Android 13 or later**.
 
@@ -10,14 +10,16 @@ You’ll also need an ARM64 phone running **Android 13 or later**.
 
 https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 
-[Install the latest APK](https://github.com/fundotinc/joyride/releases/latest)
-
 ## How to use
 
 1. Unpack the Joyride package.
-2. Sign in with ChatGPT.
-3. Tap **Enable app access**, then turn on [**Joyride Controls**](docs/controls.jpg) in Android’s Accessibility settings.
+2. Sign in with ChatGPT. When prompted, select the Business workspace or personal account with Skydive access.
+3. Tap **Enable app access**, then turn on **Joyride Workspace Controls** in Android’s Accessibility settings.
 4. Tap **Start**.
+
+To change workspaces, tap **••• → Switch account or workspace** and complete sign-in in the browser. If a session is declined, **Back to home** lets you retry with the same account. A denied session never triggers an automatic switch to another workspace.
+
+Joyride sends the workspace ID from the login tokens as `ChatGPT-Account-Id` when opening a session. It keeps that ID in the encrypted login record and falls back to bearer-only requests when the ID is unavailable. OpenAI decides whether to accept each session.
 
 To launch from Quick Settings, open the **•••** menu, choose **Add to Quick Settings**, and confirm. Tap the Joyride tile to start a session. When it shows **Active**, tap it again to stop sharing.
 
@@ -30,6 +32,8 @@ During a session, Joyride shares your screen and microphone audio with OpenAI. R
 Use JDK 21, Android SDK 37, Build Tools 37.0.0 or 36.0.0, and Node 24+. Set `JAVA_HOME` and `ANDROID_HOME`.
 
 For a debug build, run `./gradlew assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk`.
+
+For the standalone build, run `./gradlew assembleWorkspace`. The package ID is `inc.fun.joyride.workspace`. Sign the unsigned APK in `app/build/outputs/apk/workspace/` with your own Android signing key before installing it. Updates require the same signing key.
 
 ```sh
 ./gradlew testDebugUnitTest lintRelease
