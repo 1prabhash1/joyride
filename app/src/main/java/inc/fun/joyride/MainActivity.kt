@@ -211,12 +211,7 @@ class MainActivity : ComponentActivity() {
             is HomeView -> {
                 if ((accessDenied || awaitingLogin) && !live) {
                     if (signing || (accessDenied && (!awaitingLogin || signInError != null))) {
-                        return view.showAccount(signing, finishingLogin, browserUrl != null, signInError, ::signIn) {
-                            accessDenied = false
-                            awaitingLogin = false
-                            signInError = null
-                            refresh()
-                        }
+                        return view.showAccount(signing, finishingLogin, browserUrl != null, signInError, ::signIn)
                     }
                     message = signInError.orEmpty()
                     awaitingLogin = false

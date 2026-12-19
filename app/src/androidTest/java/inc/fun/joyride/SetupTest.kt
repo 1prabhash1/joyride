@@ -218,15 +218,13 @@ class SetupTest {
                 assertEquals("https://openai.com/index/meet-skydive/", eligibility.urls.single().url)
                 assertTrue(context.getString(R.string.switch_account) in texts)
                 assertTrue("Join our Discord" in texts)
-                assertTrue("Back to home" in texts)
+                assertFalse("Back to home" in texts)
                 assertTrue(home.descendants().none { it is Button && it.text == "Start" && it.parent is View &&
                     (it.parent as View).visibility == View.VISIBLE })
             }
             checkHome()
             scenario.recreate()
             checkHome()
-            scenario.onActivity { it.button("Back to home").performClick() }
-            scenario.awaitText("Start")
             assertEquals("test-only", account.getString("session", null))
         }
     }

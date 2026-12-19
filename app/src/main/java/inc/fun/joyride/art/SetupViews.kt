@@ -370,7 +370,7 @@ internal class SetupView(
 }
 
 /** Reuse the setup artwork and controls, with a small lock attached to Joy. */
-private class SkydiveAccessView(context: Context, switch: () -> Unit, back: () -> Unit) :
+private class SkydiveAccessView(context: Context, switch: () -> Unit) :
     LinearLayout(context) {
     private val title = context.title("")
     private val detail = context.label("").apply {
@@ -379,7 +379,6 @@ private class SkydiveAccessView(context: Context, switch: () -> Unit, back: () -
         movementMethod = LinkMovementMethod.getInstance()
     }
     private val action = context.pill(context.getString(R.string.switch_account), tap = switch)
-    private val home = context.pill(context.getString(R.string.back_to_home), primary = false, tap = back)
 
     init {
         orientation = VERTICAL
@@ -393,12 +392,10 @@ private class SkydiveAccessView(context: Context, switch: () -> Unit, back: () -
             topMargin = context.dp(24)
             action.setPadding(context.dp(28), context.dp(12), context.dp(28), context.dp(12))
         })
-        addView(home, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = context.dp(10) })
     }
 
     fun show(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?) {
         title.setText(if (signing) R.string.switch_account else R.string.skydive_access_title)
-        home.visibility = if (signing) GONE else VISIBLE
         detail.text = when {
             signing && !finishing -> "Finish sign-in in your browser, then return here."
             signing || !error.isNullOrEmpty() -> error
@@ -540,11 +537,11 @@ internal class HomeView(context: Context, start: () -> Unit, options: (View) -> 
         status.offsetTopAndBottom(control.bottom + context.dp(16) - status.top)
     }
 
-    fun showAccount(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?, switch: () -> Unit, back: () -> Unit) {
+    fun showAccount(signing: Boolean, finishing: Boolean, canResume: Boolean, error: String?, switch: () -> Unit) {
         control.visibility = GONE
         status.visibility = GONE
         menu.visibility = if (signing) INVISIBLE else VISIBLE
-        val panel = access ?: SkydiveAccessView(context, switch, back).also {
+        val panel = access ?: SkydiveAccessView(context, switch).also {
             access = it
             addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         }
