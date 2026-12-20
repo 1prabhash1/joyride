@@ -12,13 +12,14 @@ permissions:
 
 jobs:
   build:
+    name: Compile Android APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,20 +31,34 @@ jobs:
           node-version: '24'
 
       - name: Set up Android SDK
-  uses: android-actions/setup-android@v4
-  with:
-     packages: platform-tools
-    
-     - name: Make Gradle executable
-       run: chmod +x gradlew
+        uses: android-actions/setup-android@v4
 
-      - name: Build Joyride Debug APK
+      - name: Install required SDK packages
+        run: |
+          sdkmanager --install \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "platform-tools"
+
+      - name: Verify Android SDK
+        run: |
+          java -version
+          sdkmanager --list_installed
+
+      - name: Prepare Gradle
+        run: chmod +x ./gradlew
+
+      - name: Compile Joyride APK
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Find generated APK
+        run: |
+          find . -type f -name "*.apk"
+
+      - name: Upload Joyride APK
         uses: actions/upload-artifact@v4
         with:
-          name: Joyride-Debug-APK
+          name: Joyride-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
